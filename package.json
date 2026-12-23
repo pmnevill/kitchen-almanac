@@ -1,0 +1,13 @@
+{
+  "name": "kitchen-almanac",
+  "private": true,
+  "description": "A handmade e-ink kitchen almanac",
+  "scripts": {
+    "build": "python3 screens.py && node render.js",
+    "test": "node test/ipad.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "engines": { "node": ">=22.2" }
+}
