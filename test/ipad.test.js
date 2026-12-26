@@ -27,7 +27,7 @@ async function open(browser, width, height, address) {
 const shown = page => page.evaluate(() => document.getElementById('page').dataset.page);
 async function pass(page, ms) { for (; ms > 0; ms -= 500) { await page.clock.runFor(500); await page.waitForTimeout(15); } }
 async function swipe(page, dx, dy) {
-  const touch = await page.context().newCDPSession(page), at = (x, y) => [{ x: 590 + x, y: 380 + y }];
+  const touch = await page.context().newCDPSession(page), at = (x, y) => [{ x: 410 + x, y: 550 + y }];
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0, 0) });
   for (let i = 1; i <= 5; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(dx * i / 5, dy * i / 5) });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -36,13 +36,13 @@ async function swipe(page, dx, dy) {
 
 server.listen(0, async () => {
   const address = `http://localhost:${server.address().port}/`, browser = await chromium.launch();
-  for (const [name, width, height] of [['11-inch', 1180, 770], ['13-inch', 1376, 980], ['mini', 1133, 694], ['upright', 820, 1130]]) {
+  for (const [name, width, height] of [['11-inch', 820, 1106], ['13-inch', 1032, 1302], ['mini', 744, 1059], ['sideways', 1180, 746]]) {
     const page = await open(browser, width, height, address);
     const size = await page.evaluate(() => { const r = document.getElementById('screen').getBoundingClientRect(); return [r.width, r.height]; });
     check(`${name} iPad: the whole screen fits, no errors`, size[0] <= width && size[1] <= height && !page.problems.length, `${size} ${page.problems}`);
     await page.context().close();
   }
-  const page = await open(browser, 1180, 770, address);
+  const page = await open(browser, 820, 1106, address);
   for (const [way, dx, dy, to] of [['left', -250, 0, 'week-to-come'], ['right', 250, 0, 'week-past'], ['down', 0, 200, 'month'], ['up', 0, -200, 'today-detail']]) {
     await swipe(page, dx, dy); check(`swipe ${way} shows ${to}`, await shown(page) === to, await shown(page));
     await swipe(page, -dx, -dy); check('  and the opposite swipe goes back', await shown(page) === 'today', await shown(page));
@@ -52,6 +52,8 @@ server.listen(0, async () => {
   await pass(page, 25000); check('then returns to today by itself', await shown(page) === 'today', await shown(page));
   await swipe(page, 0, 0); await page.click('text=Night'); await pass(page, 4000);
   check('a tap opens the options, and Night can be chosen', await shown(page) === 'night', await shown(page));
+  await swipe(page, 0, 0); await page.click('text=Icon'); await pass(page, 4000);
+  check('and so can the icon', await shown(page) === 'icon', await shown(page));
   await browser.close(); server.close();
   console.log(failures ? `${failures} failed` : 'all passed'); process.exitCode = failures ? 1 : 0;
 });

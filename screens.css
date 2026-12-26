@@ -1,123 +1,157 @@
-/* Every screen is 1872 x 1404 px: the panel's own size, about 227 px to the inch. */
+/* Every screen is 1404 x 1872 px: the panel's own size, upright, about 227 px to the inch. */
 @font-face { font-family: 'EB Garamond'; src: url(fonts/EBGaramond.ttf); font-weight: 400 800 }
 @font-face { font-family: 'EB Garamond'; src: url(fonts/EBGaramond-Italic.ttf); font-weight: 400 800; font-style: italic }
 @font-face { font-family: 'IM Fell English'; src: url(fonts/IMFellEnglish.ttf) }
 @font-face { font-family: 'IM Fell English'; src: url(fonts/IMFellEnglish-Italic.ttf); font-style: italic }
 @font-face { font-family: 'IM Fell English SC'; src: url(fonts/IMFellEnglishSC.ttf) }
 
-:root { --ink: #111111; --soft: #222222; --quiet: #333333; --faint: #555555; --rule: #777777 }
+:root { --ink: #111111; --soft: #222222; --quiet: #333333; --faint: #777777; --rule: #888888 }
 * { margin: 0; padding: 0 }
 ul { list-style: none }
 img { display: block }
-body { position: relative; width: 1872px; height: 1404px; overflow: hidden; background: #ffffff; color: var(--ink); font-family: 'EB Garamond', serif }
+body { position: relative; width: 1404px; height: 1872px; overflow: hidden; background: #ffffff; color: var(--ink); font-family: 'EB Garamond', serif }
 
 .fell  { font-family: 'IM Fell English', serif; font-weight: 400 }
 .caps  { font-family: 'IM Fell English SC', serif; letter-spacing: .06em }
-.place { position: absolute }
+.place { position: absolute; max-width: none }
+.ink   { mix-blend-mode: multiply }
+.figures { font-family: 'EB Garamond', serif; font-weight: 500; font-size: 1.03em }
+b { font-weight: 400 }
 .cover { position: absolute; left: 72px; right: 72px; bottom: 0; height: 80px; background: #ffffff }
 
 /* ---- the text area: 112 px side margins, 24 px clear of the angels, just above the waves */
-.panel { position: absolute; left: 112px; right: 112px; top: 376px; bottom: 178px; display: flex; flex-direction: column; justify-content: space-between }
-.centred { align-items: center; justify-content: center; gap: 52px; text-align: center }
-.pair { display: flex; justify-content: space-between; align-items: flex-start; gap: 48px }
-.rubric { font-size: 42px; line-height: 1.1; color: var(--soft) }
-.note { position: absolute; right: 112px; bottom: 124px; font-size: 24px; line-height: 1; color: #444444 }
+.panel { position: absolute; left: 112px; right: 112px; top: 408px; bottom: 196px; display: flex; flex-direction: column; justify-content: space-between }
+.centred { align-items: center; justify-content: center; gap: 64px; text-align: center }
+.pair { display: flex; justify-content: space-between }
+.rubric { display: flex; align-items: center; gap: 22px; font-size: 42px; line-height: 1.1; color: var(--soft) }
+.mark { display: block; flex-shrink: 0; overflow: visible; fill: none; stroke: currentColor; color: var(--ink) }
+.mark path[fill] { stroke: none }
+.boxed { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 7px #ffffff, inset 0 0 0 9px var(--ink) }   /* drawn inward, so its edge sits on the margin */
+.note { position: absolute; right: 112px; bottom: 128px; font-size: 24px; line-height: 1; color: #444444 }
+.note.back { font-size: 32px }
 
 /* ---- date, with its large initial */
-.date { display: flex; gap: 34px; align-items: stretch }
-.date > div { display: flex; flex-direction: column; justify-content: space-between; height: 246px }
-.date .rest { font-size: 68px; line-height: .92 }
-.date h1 { font-size: 112px; line-height: .96; white-space: nowrap }
-.date .season { font-style: italic; font-size: 50px; line-height: 1.05; color: var(--soft) }
-.date.feast .rest { font-size: 56px }
+.date { display: flex; gap: 30px }
+.date > div { display: flex; flex-direction: column; justify-content: space-between; height: 246px; white-space: nowrap }
+.date .rest { font-size: 84px; line-height: .8 }
+.date h1 { font-size: 96px; line-height: .96 }
+.date .season { font-style: italic; font-size: 46px; line-height: 1.05; color: var(--soft) }
+.date .season .figures { font-weight: 400 }
+.date.feast .rest { font-size: 54px; line-height: .92 }
 .date.feast h1 { font-size: 93px }
 
-/* ---- weather now, or today's fast in its place */
-.now { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right }
-.now > div { display: flex; align-items: center; gap: 24px }
-.now .temp { font-size: 160px; line-height: 150px; margin-right: -6px }
-.now .sky { font-size: 52px; line-height: 1.08 }
-.now .more { font-size: 40px; line-height: 1.05; color: var(--soft) }
-.fast-now { display: flex; align-items: center; gap: 34px; text-align: right }
-.fast-now .name { font-size: 64px; line-height: 1.1 }
-.fast-now .gloss { font-size: 40px; line-height: 1.15; color: var(--soft) }
+/* ---- the top right corner: the weather, or the sun's times, or the day's fast in words */
+.corner { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; height: 246px; text-align: right; white-space: nowrap }
+.corner > div { display: flex; align-items: center; gap: 16px }
+.now { justify-content: space-between }
+.now .temp { font-size: 132px; line-height: 124px; margin-right: -6px }
+.now .temp.wide { font-size: 112px }
+.now .sky { font-size: 50px; line-height: 1 }
+.now .more { font-size: 40px; line-height: 1; color: var(--soft) }
+.sun-now { gap: 20px; font-size: 50px; line-height: 1 }
+.sun-now p + p { line-height: 46px }
+.fast-now { gap: 22px }
+.fast-now .name { font-size: 58px; line-height: 1 }
+.fast-now .gloss { font-size: 40px; line-height: 46px; color: var(--soft) }
 .weather { position: relative; flex-shrink: 0; display: flex }
 .weather svg { position: absolute; left: 0; top: 0; overflow: visible }
 
-/* ---- the seven days */
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 18px }
-.day { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 4px 16px }
-.boxed { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 7px #ffffff, inset 0 0 0 9px var(--ink) }   /* drawn inward, so its edge sits on the margin */
-.day .name { display: flex; align-items: baseline; gap: 10px }
-.day .name .caps { font-size: 42px }
-.day .name b { font-weight: 400; font-size: 62px; line-height: .95 }
-.day .sky { display: flex; align-items: center; gap: 10px; font-size: 52px; line-height: 1 }
-.day .fast { height: 134px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 40px; line-height: 1.05; white-space: nowrap }
-.day .free { height: 134px; display: flex; align-items: center; font-size: 38px; line-height: 1.1; font-style: italic; color: var(--faint) }
-.fast-picture { display: flex; align-items: center }
+/* ---- the page that is up all day */
+.home { justify-content: flex-start }
+.home .events { flex: 1; display: flex; flex-direction: column; justify-content: center }
 
-/* ---- events and saints */
-.foot { gap: 56px }
-.events ul, .saints div { display: flex; flex-direction: column; gap: 2px; margin-top: 6px }
-.events li { display: flex; gap: 24px; align-items: baseline; white-space: nowrap }
-.events li .caps { font-size: 42px; color: var(--quiet); width: 150px; flex-shrink: 0 }
-.events .what { font-size: 52px; line-height: 1.1 }
-.events .more { font-size: 44px; font-style: italic; color: var(--quiet); margin-left: 26px }
-.saints { text-align: right; white-space: nowrap }
-.saints div p { font-style: italic; font-size: 52px; line-height: 1.1 }
+/* ---- the seven days. Today's column is a little wider, so its box has air */
+.week { margin-top: 80px; display: grid; grid-template-columns: 184px repeat(6, minmax(0, 1fr)) }
+.week li { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 0 20px; white-space: nowrap }
+.week .name { display: flex; align-items: baseline; gap: 8px; height: 46px; line-height: 46px }
+.week .name .caps { font-size: 38px }
+.week .name b { font-size: 56px }
+.week .sky { display: flex; align-items: center; gap: 6px; height: 76px; font-size: 46px; line-height: 1 }
+.week .sky.wide { gap: 3px; font-size: 34px }
+.week .fast { height: 32px }
 
-/* ---- title line of the week and month pages */
-.title { display: flex; justify-content: space-between; align-items: baseline }
-.title h1 { font-size: 92px; line-height: .9; white-space: nowrap }
-.title p { font-style: italic; font-size: 50px; line-height: 1; color: var(--soft) }
+/* ---- events. A dot stands before each of today's; one at the start of a line falls outside and is clipped */
+.events .today { overflow: hidden; margin: 2px 0 -16px; padding-bottom: 16px; font-size: 76px; line-height: 1.1 }
+.events .today.many { font-size: 66px }
+.events .today > div { display: flex; flex-wrap: wrap; margin-left: -44px }
+.events .today p { position: relative; padding-left: 44px; white-space: nowrap }
+.events .today p::before { content: '·'; position: absolute; left: 14px }
+.events .later { --line: 72px; margin-top: 4px; font-size: 60px; line-height: var(--line) }
+.events .today + .later { margin-top: 16px }
+.events .crowded { --line: 57px; font-size: 52px }
+.events .full { --line: 54px; font-size: 52px }
+.events li { display: flex; gap: 24px; align-items: baseline; height: var(--line); white-space: nowrap }
+.events li .caps { width: 160px; flex-shrink: 0; font-size: 44px; line-height: normal; color: var(--soft) }
+.events li .figures { font-weight: 400 }
+.events .more { margin-left: 20px; font-size: 42px; font-style: italic; color: var(--quiet) }
+
+/* ---- the foot of the page */
+.saints { white-space: nowrap; text-align: center }
+.saints .rubric { justify-content: center }
+.saints > div + div { margin-top: 6px }
+.saints div + div p { font-style: italic; font-size: 56px; line-height: 1.12 }
+.greeting { margin-bottom: 40px; font-style: italic; font-size: 92px; line-height: 1.1; text-align: center; white-space: nowrap }
+
+/* ---- title of the week and month pages */
+.title h1 { font-size: 96px; line-height: .92; white-space: nowrap }
+.title p { margin-top: 8px; font-style: italic; font-size: 50px; line-height: 1.1; color: var(--soft) }
+.title .figures { font-weight: 400 }
 
 /* ---- a week as seven lines */
-.lines li { display: grid; grid-template-columns: 200px 150px minmax(0, 1fr) auto; column-gap: 32px; align-items: center; height: 103px; box-sizing: border-box }
-.lines li + li { border-top: 1.5px solid var(--rule) }
-.lines .name { display: flex; align-items: baseline; gap: 12px }
-.lines .name .caps { font-size: 44px; width: 104px }
-.lines .name b { font-weight: 400; font-size: 62px; line-height: 1 }
-.lines .fast { width: 150px; display: flex; justify-content: center }
-.lines .free { width: 150px; text-align: center; font-size: 36px; font-style: italic; color: var(--faint) }
-.lines .saint { font-size: 48px; line-height: 1.05; white-space: nowrap; font-style: italic }
-.lines .great { font-size: 54px; font-style: normal }
-.lines .event { font-size: 46px; line-height: 1.05; white-space: nowrap; text-align: right }
+.lines li { display: grid; grid-template-columns: 190px 56px minmax(0, 1fr); column-gap: 44px; align-items: center; height: 150px; box-sizing: border-box; white-space: nowrap }
+.lines li + li { border-top: 2px solid var(--rule) }
+.lines .name { display: flex; align-items: baseline; gap: 10px }
+.lines .name .caps { width: 108px; font-size: 46px }
+.lines .name b { font-size: 68px; line-height: 1 }
+.lines .fast { display: flex; justify-content: center }
+.lines .saint, .lines .event { font-size: 50px; line-height: 1.12 }
+.lines .saint { font-style: italic }
+.lines .great { font-size: 58px; font-style: normal }
 
 /* ---- the month */
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) }
-.month.heads { margin-bottom: 12px }
-.heads p { font-size: 38px; line-height: 1; padding-left: 14px }
-.days { --row: 132px; grid-auto-rows: var(--row) }
-.days > div { position: relative; padding: 10px 14px; box-sizing: border-box; background: linear-gradient(var(--rule), var(--rule)) 0 0 / 100% 1.5px no-repeat }
-.days b { font-weight: 400; font-size: 58px; line-height: 1; display: block }
-.days .other { font-size: 46px; color: var(--rule) }
-.days .fast-picture { position: absolute; left: 92px; top: 12px }
-.days .fast-picture.fish { left: 88px }
-.days .word { position: absolute; left: 14px; right: 6px; bottom: 13px; font-size: 36px; line-height: 1; white-space: nowrap }
+.heads { margin-bottom: 14px }
+.heads p { padding-left: 12px; font-size: 40px; line-height: 1 }
+.days { grid-auto-rows: 196px }
+.days.six { grid-auto-rows: 166px }                   /* a month can touch six weeks */
+.days > div { position: relative; box-sizing: border-box; padding: 14px 12px; border-top: 2px solid var(--rule) }
+.days > .boxed { margin-left: -10px; padding-left: 22px; border-top: 0 }     /* the number stays in its column, clear of the box */
+.days b { display: block; font-size: 56px; line-height: 1 }
+.days .other { font-size: 46px; line-height: 56px; color: var(--faint) }
+.days .word { margin-top: 20px; font-size: 35px; line-height: 1.05; white-space: nowrap }
+.days.six .word { margin-top: 12px }
 .days .saint { font-style: italic }
+.days .great { font-size: 40px }
 
 /* ---- today in detail */
-.hours { display: flex; justify-content: space-between; align-items: center; border: solid var(--rule); border-width: 1.5px 0; padding: 16px 0 }
-.hour { display: flex; align-items: center; gap: 20px }
-.hour .caps { font-size: 40px; line-height: 1.05 }
-.hour b { display: block; font-weight: 400; font-size: 66px; line-height: .95 }
-.sun-times { text-align: right; font-size: 42px; line-height: 1.2 }
-.detail { display: grid; grid-template-columns: 600px minmax(0, 1fr); column-gap: 90px; align-items: start; font-size: 46px; line-height: 1.16 }
-.detail > div { display: flex; flex-direction: column; gap: 24px }
+.hours { border: solid var(--rule); border-width: 2px 0; padding: 26px 0 24px }
+.hours > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.hours > p { margin-top: 26px; text-align: center; font-size: 44px; line-height: 1 }
+.hour { display: flex; flex-direction: column; align-items: center; gap: 12px }
+.hour .caps { font-size: 42px; line-height: 1 }
+.hour > div { display: flex; align-items: center; gap: 16px }
+.hour b { font-size: 72px; line-height: 1 }
+.detail > p, .detail section > p { font-size: 50px; line-height: 1.16 }
+.detail.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 60px }
 .detail .saint { font-style: italic }
-.detail .first { font-size: 52px }
-.detail .life { font-size: 42px; margin: 4px 0 14px }
+.detail > .first { font-size: 56px }
+.detail > .life { font-size: 46px; margin: 4px 0 18px }
+.key { display: flex; gap: 56px }
+.key div { display: flex; align-items: center; gap: 14px; font-size: 40px; line-height: 1 }
 
-/* ---- good night, and the verse shown when nothing is known */
-.night { position: absolute; left: 112px; right: 112px; top: 410px; bottom: 212px; display: flex; justify-content: center; align-items: center }
-.night > div { display: flex; flex-direction: column; gap: 56px }
-.night header { display: flex; gap: 36px; align-items: center }
-.night header div { display: flex; flex-direction: column; gap: 18px }
-.night header .caps { font-size: 104px; line-height: 1 }
-.night header .fell { font-size: 66px; line-height: 1.05 }
-.night section { display: flex; flex-direction: column; gap: 20px }
-.night .saint { font-style: italic; font-size: 60px; line-height: 1.15; margin-top: 8px }
-.night .row { display: flex; align-items: center; gap: 28px; font-size: 60px; line-height: 1.1 }
-.night .row > div:first-child { width: 120px; display: flex; justify-content: center }
-.verse { font-size: 86px; line-height: 1.25 }
-.where { font-size: 46px; color: var(--quiet) }
+/* ---- good night, the verse shown when nothing is known, and the icon */
+.night { align-items: center; justify-content: center }
+.night > div { display: flex; flex-direction: column; gap: 88px }
+.night header { display: flex; gap: 40px; align-items: center }
+.night header > div { display: flex; flex-direction: column; gap: 22px; white-space: nowrap }
+.night header .caps { font-size: 116px; line-height: 1 }
+.night header .fell { font-size: 72px; line-height: 1.05 }
+.night section { display: flex; flex-direction: column; gap: 34px; font-size: 70px; line-height: 1.15 }
+.night .what { margin-top: 10px; white-space: nowrap }
+.night .row { display: flex; align-items: center; gap: 32px; line-height: 1.1 }
+.night .row .weather { margin: 0 9px }
+.night .saint { margin-top: 6px; font-style: italic }
+.verse { font-size: 100px; line-height: 1.24 }
+.where { font-size: 50px; color: var(--quiet) }
+.where .figures { font-weight: 400 }
+.icon { outline: 3px solid var(--ink); outline-offset: -1px }
