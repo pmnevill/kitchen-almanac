@@ -8,7 +8,7 @@ A handmade e-ink page for the kitchen. It shows the church day with its fasts an
 
 ## Run your own
 
-You need a computer that is always on and has [Docker](https://docs.docker.com/engine/install/). No accounts or keys are needed.
+You need a computer that is always on and has [Docker](https://docs.docker.com/engine/install/): an ordinary PC or a 64-bit Raspberry Pi will do. No accounts or keys are needed.
 
 ```sh
 git clone https://github.com/pmnevill/kitchen-almanac && cd kitchen-almanac

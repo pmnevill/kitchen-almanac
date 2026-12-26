@@ -16,8 +16,8 @@
     for (let share = .98; share >= least - .001 && over(e); share -= .02) for (const [x, px] of inner) x.style.fontSize = px * share + 'px';
     if (!over(e)) return;
     if ('wrap' in e.dataset) { e.style.whiteSpace = 'normal'; return; }
-    const last = [...e.childNodes].filter(n => n.nodeType === 3).pop();
-    while (last && over(e) && last.data.includes(' ')) last.data = last.data.replace(/[\s,·]*\s\S*$/, '').replace(/…?$/, '…');
+    const longest = [...e.childNodes].filter(n => n.nodeType === 3).sort((a, b) => b.data.length - a.data.length)[0];
+    while (longest && over(e) && longest.data.includes(' ')) longest.data = longest.data.replace(/[\s,·]*\s\S*$/, '').replace(/…?$/, '…');
     if (over(e)) { e.style.overflow = 'hidden'; e.style.textOverflow = 'ellipsis'; }
   }
 
@@ -31,7 +31,7 @@
       const plans = box.matches('.events') ? box : null;
       if (plans && tall(box)) document.querySelector('.saints p[data-fit] + p')?.remove();
       const spares = [...box.querySelectorAll('[data-spare]')];
-      if (plans && tall(box) && spares.length > 3) {
+      if (plans && tall(box) && spares.length > 2) {
         const more = document.createElement('li');          // say so when a day's plans are left off
         more.innerHTML = '<span class="caps"></span><span class="more" style="margin: 0">and more later in the week</span>';
         spares.at(-1).replaceWith(more); spares.pop();

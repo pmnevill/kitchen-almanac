@@ -95,7 +95,8 @@ def fast_in_words(d):
 # ---------------------------------------------------------------- the line under the date
 SEASONS = {2: 'Pascha', 3: 'Saints Peter and Paul', 4: 'the Dormition', 5: 'the Nativity'}      # by orthocal's fast_level
 NUMBERS = 'Zero One Two Three Four Five Six Seven Eight Nine Ten'.split()
-TELLS_THE_FAST = re.compile(r'fast|lent|fare\b', re.I)      # "Cheesefare Week" gives the fast away as surely as "Fast"
+# "Cheesefare Week" gives the fast away as surely as "Fast". Whole words, or Saint Valentine and John the Silent would go too.
+TELLS_THE_FAST = re.compile(r'\bfast(s|ing)?\b|\blent(en)?\b|fare\b', re.I)
 
 
 # Sundays known by a name, counted from Pascha.

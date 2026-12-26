@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import church
 import facts
@@ -44,11 +44,16 @@ class Settings:
                 raise SystemExit(f'almanac: set {name} (see README.md)')
             return env[name].strip()
         self.zone_name = need('TZ')
-        self.zone = ZoneInfo(self.zone_name)
+        try:
+            self.zone = ZoneInfo(self.zone_name)
+        except (ZoneInfoNotFoundError, ValueError, OSError):
+            raise SystemExit('almanac: TZ must be a time zone such as America/Chicago')
         try:
             self.latitude, self.longitude = float(need('ALMANAC_LATITUDE')), float(need('ALMANAC_LONGITUDE'))
         except ValueError:
             raise SystemExit('almanac: ALMANAC_LATITUDE and ALMANAC_LONGITUDE must be numbers, such as 39.5 and -98.35')
+        if not (abs(self.latitude) <= 90 and abs(self.longitude) <= 180):
+            raise SystemExit('almanac: ALMANAC_LATITUDE runs from -90 to 90 and ALMANAC_LONGITUDE from -180 to 180')
         self.calendars, self.parish = (self._addresses(env, name) for name in ('ALMANAC_CALENDARS', 'ALMANAC_PARISH_CALENDARS'))
         self.church = env.get('ALMANAC_CHURCH', '').strip() or 'new'
         if self.church not in church.KINDS:
@@ -94,10 +99,13 @@ class Shelf:
         return self.folder / name
 
     def age(self, name):
+        """Seconds since it was fetched, or None. One dated in the future was fetched while this computer's clock
+        was wrong, so nobody knows how old it is."""
         try:
-            return max(0, self.clock() - self.path(name).stat().st_mtime)
+            age = self.clock() - self.path(name).stat().st_mtime
         except FileNotFoundError:
             return None
+        return max(0, age) if age > -5 * MINUTE else None
 
     def read(self, name):
         try:
@@ -108,11 +116,15 @@ class Shelf:
     def freshen(self, name, address, every, check):
         """Fetch if the kept copy is older than `every`. After a failure, try again in five minutes."""
         age = self.age(name)
-        if age is not None and age < every or self.clock() < self.next_try.get(name, 0):
+        if age is not None and age < every or 0 < self.next_try.get(name, 0) - self.clock() <= 5 * MINUTE:
             return
         try:
             words = fetch(address)
             check(words)
+            fresh = self.path(name + '.new')
+            fresh.write_text(words)
+            os.utime(fresh, (self.clock(), self.clock()))
+            fresh.replace(self.path(name))          # all at once, so a power cut can't leave half a file
         except Exception as problem:                # whatever went wrong, the kept copy stands and the page carries on
             why = f'HTTP {problem.code}' if isinstance(problem, urllib.error.HTTPError) else type(problem).__name__     # its text could hold a secret address
             if name not in self.failing:
@@ -120,10 +132,6 @@ class Shelf:
             self.failing[name] = why
             self.next_try[name] = self.clock() + 5 * MINUTE
             return
-        fresh = self.path(name + '.new')
-        fresh.write_text(words)
-        os.utime(fresh, (self.clock(), self.clock()))
-        fresh.replace(self.path(name))              # all at once, so a power cut can't leave half a file
         if self.failing.pop(name, None):
             log(f'{name}: refreshed again')
 
@@ -144,6 +152,7 @@ class Almanac:
     WEATHER_KEEPS, CALENDAR_KEEPS = 12 * HOUR, 24 * HOUR        # older than this is left off the page
     WORRY = 6 * HOUR                                            # older than this and the health check complains
     MONTHS_AHEAD = 3
+    PATIENCE = 20                                               # seconds to wait for news before drawing what is known
 
     def __init__(self, settings, clock=time.time):
         self.settings, self.clock = settings, clock
@@ -152,6 +161,7 @@ class Almanac:
         self.pictures.mkdir(parents=True, exist_ok=True)
         self.drawn, self.now, self.render_problem, self.last_turn = {}, None, None, clock()
         self._read_events = None
+        self.gatherer, self.gather_problem, self.last_gathered = None, None, clock()
 
     def moment(self):
         return datetime.fromtimestamp(self.clock(), self.settings.zone)
@@ -159,7 +169,7 @@ class Almanac:
     # ---- gathering
     def gather(self):
         s, today = self.settings, self.moment().date()
-        self.shelf.freshen('weather.json', weather.address(s.latitude, s.longitude, s.zone_name, s.units), HOUR, lambda w: weather.read(json.loads(w)))
+        self.shelf.freshen(self.weather_name(), self.weather_address(), HOUR, lambda w: weather.read(json.loads(w)))
         for i, address in enumerate(s.calendars + s.parish):
             self.shelf.freshen(self.calendar_name(i, address), address, 10 * MINUTE, lambda w: family.read([w], today, today, s.zone))
         for ahead in range(-1, self.MONTHS_AHEAD + 1):
@@ -171,7 +181,20 @@ class Almanac:
             self.shelf.freshen(self.day_name(day), church.day_address(day, s.church), 30 * DAY, lambda w: json.loads(w)['stories'])
         self.tidy(today)
 
-    # The church calendar and the address are part of the names, so changing a setting never shows the old one's news.
+    def weather_address(self):
+        s = self.settings
+        return weather.address(s.latitude, s.longitude, s.zone_name, s.units)
+
+    # What was asked is part of each name, so changing a setting never shows the old one's news.
+    def weather_name(self):
+        return f'weather-{hashlib.sha256(self.weather_address().encode()).hexdigest()[:8]}.json'
+
+    def calendar_names(self):
+        """(the family's, the parish's)"""
+        s = self.settings
+        names = [self.calendar_name(i, a) for i, a in enumerate(s.calendars + s.parish)]
+        return names[:len(s.calendars)], names[len(s.calendars):]
+
     def calendar_name(self, i, address):
         return f'calendar-{i + 1}-{hashlib.sha256(address.encode()).hexdigest()[:8]}.ics'
 
@@ -182,6 +205,14 @@ class Almanac:
         return f'church-{self.settings.church}-{day}.json'
 
     def tidy(self, today):
+        """Throw away what is over, and what belongs to an earlier setting. Without this month's church calendar
+        nothing goes: its last date is then all the psalm page has to say."""
+        if self.shelf.age(self.month_name(today.year, today.month)) is None:
+            return
+        wanted = {self.weather_name(), *sum(self.calendar_names(), [])}
+        for old in [*self.shelf.folder.glob('weather-*'), *self.shelf.folder.glob('calendar-*')]:
+            if old.name not in wanted:
+                old.unlink()
         for old in self.shelf.folder.glob('church-*.json'):
             dates = re.search(r'(\d{4})-(\d\d)(?:-(\d\d))?\.json$', old.name)
             if dates and date(int(dates[1]), int(dates[2]), int(dates[3] or 28)) < today - timedelta(days=62 if not dates[3] else 7):
@@ -201,16 +232,25 @@ class Almanac:
             stories[today] = json.loads(words)['stories']
 
         hidden, forecast = [], {}
-        age = self.shelf.age('weather.json')
+        if any(today + timedelta(days=n) not in days for n in range(14)):       # or a day without its mark would pass for a day with no fast
+            hidden.append(('some church days', self.church_age()))
+        age = self.shelf.age(self.weather_name())
         if age is not None and age < self.WEATHER_KEEPS:
-            forecast = weather.read(json.loads(self.shelf.read('weather.json')))
+            forecast = weather.read(json.loads(self.shelf.read(self.weather_name())))
         else:
             hidden.append(('weather', age))
-        names = [self.calendar_name(i, a) for i, a in enumerate(s.calendars + s.parish)]
-        fresh = [n for n in names if (self.shelf.age(n) or 0) < self.CALENDAR_KEEPS and self.shelf.age(n) is not None]
-        if len(fresh) < len(names):
-            hidden.append(('some plans' if fresh else 'plans', max((self.shelf.age(n) or 0 for n in names if n not in fresh), default=0) or None))
-        return facts.Facts(today, days, forecast, self.events([n for n in fresh if n in names[:len(s.calendars)]], [n for n in fresh if n in names[len(s.calendars):]], today), stories, (s.latitude, s.longitude, s.zone), self.missing(hidden))
+        ours, theirs = self.calendar_names()
+        ages = {n: self.shelf.age(n) for n in ours + theirs}
+        fresh = [n for n, age in ages.items() if age is not None and age < self.CALENDAR_KEEPS]
+        if len(fresh) < len(ages):
+            hidden.append(('some plans' if fresh else 'plans', max(ages[n] or 0 for n in ages if n not in fresh) or None))
+        plans = self.events([n for n in ours if n in fresh], [n for n in theirs if n in fresh], today)
+        return facts.Facts(today, days, forecast, plans, stories, (s.latitude, s.longitude, s.zone), self.missing(hidden))
+
+    def church_age(self):
+        """How long since the church calendar last answered, or None if it never has."""
+        ages = [self.shelf.age(p.name) for p in self.shelf.folder.glob('church-*.json')]
+        return min((a for a in ages if a is not None), default=None)
 
     def events(self, names, parish, today):
         """Reading a calendar with years of repeating events takes a moment, so it's done only when one changes."""
@@ -246,9 +286,11 @@ class Almanac:
         known, (page, good_until) = self.known(), self.turn()
         if known.knows(known.today):
             told = screens.pages(known.home(), known.detail(), known.week(known.today - timedelta(days=7)), known.week(known.today + timedelta(days=7)),
-                                 known.month(), known.night() if known.knows(known.today + timedelta(days=1)) else None, known.offline())
+                                 known.month(), known.night() if known.knows(known.today + timedelta(days=1)) else None, known.offline(known.today))
         else:                                       # without the church calendar there is no page worth showing
-            page, told = 'offline', {'offline': screens.pages_offline(known.offline())}
+            age = self.church_age()
+            since = None if age is None else (self.moment() - timedelta(seconds=age)).date()
+            page, told = 'offline', {'offline': screens.pages_offline(known.offline(since))}
         if page not in told:
             page = 'icon'
         marks = {name: hashlib.sha256(body.encode()).hexdigest()[:16] for name, (_, body) in told.items()}
@@ -259,6 +301,10 @@ class Almanac:
             log(f'drew {", ".join(changed)}')
         self.now = dict(page=page, good_until=int(good_until.timestamp() * 1000),
                         pages={name: dict(alt=aloud, src=f'pages/{name}.png?{marks[name]}') for name, (aloud, _) in told.items()})
+
+    def up(self):
+        """The page to show this minute. If the pages can't be drawn any more, yesterday's must not stay up."""
+        return 'offline' if self.clock() * 1000 > self.now['good_until'] and 'offline' in self.now['pages'] else self.now['page']
 
     def path(self, name):
         return self.pictures / f'{name}.png'
@@ -280,7 +326,12 @@ class Almanac:
 
     # ---- the round
     def round(self):
-        self.gather()
+        """The news is gathered to one side: when the internet hangs, each address can take half a minute to give
+        up, and the pages must still turn on time with what is known."""
+        if not (self.gatherer and self.gatherer.is_alive()):
+            self.gatherer = threading.Thread(target=self.gather_safely, daemon=True)
+            self.gatherer.start()
+        self.gatherer.join(self.PATIENCE)
         try:
             self.draw()
             self.render_problem = None
@@ -290,10 +341,20 @@ class Almanac:
             self.render_problem = type(problem).__name__
         self.last_turn = self.clock()
 
+    def gather_safely(self):
+        try:
+            self.gather()
+            self.gather_problem = None
+        except Exception as problem:
+            if not self.gather_problem:
+                log(f'could not gather the news: {type(problem).__name__}')       # its text could hold a secret address
+            self.gather_problem = type(problem).__name__
+        self.last_gathered = self.clock()
+
     def worries(self):
         """What whoever looks after the almanac should know, a line each. None of it is shown on the page."""
-        s, today, found = self.settings, self.moment().date(), []
-        for name in ['weather.json'] + [self.calendar_name(i, a) for i, a in enumerate(s.calendars + s.parish)]:
+        today, found = self.moment().date(), []
+        for name in [self.weather_name()] + sum(self.calendar_names(), []):
             age = self.shelf.age(name)
             if age is None or age > self.WORRY:
                 found.append(f'{name}: {"never fetched" if age is None else f"last fetched {age / HOUR:.0f} hours ago"} ({self.shelf.failing.get(name, "waiting")})')
@@ -302,7 +363,9 @@ class Almanac:
             found.append(f'church calendar: this month or the next is missing ({self.shelf.failing.get(self.month_name(*month_of(today, ahead.index(None))), "waiting")})')
         if self.render_problem:
             found.append(f'drawing the pages fails ({self.render_problem})')
-        if self.clock() - self.last_turn > 15 * MINUTE:
+        if self.gather_problem:
+            found.append(f'gathering the news fails ({self.gather_problem})')
+        if self.clock() - min(self.last_turn, self.last_gathered) > 15 * MINUTE:
             found.append('the almanac has stopped looking for news')
         return found
 
@@ -326,7 +389,7 @@ def handler(almanac):
                 return self.send(200, 'image/png', (HERE / 'docs/icon.png').read_bytes())
             if path == '/now.json' and now:
                 return self.send(200, 'application/json', json.dumps(now).encode())
-            name = now['page'] if path == '/screen.png' and now else (re.fullmatch(r'/pages/([a-z-]+)\.png', path) or [None, None])[1]
+            name = almanac.up() if path == '/screen.png' and now else (re.fullmatch(r'/pages/([a-z-]+)\.png', path) or [None, None])[1]
             if now and name in now['pages']:
                 return self.send(200, 'image/png', almanac.path(name).read_bytes())
             self.send(503 if now is None else 404, 'text/plain', b'not ready yet\n' if now is None else b'no such page\n')

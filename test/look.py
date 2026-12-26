@@ -27,7 +27,7 @@ def told(day, plans, days=DAYS, sky=None, stories=()):
     events = family.read([plans], date(2021, 12, 25), date(2022, 2, 20), ZONE)
     f = facts.Facts(day, days, weather.read(sky or forecast(day)), events, {day: stories}, (39.5, -98.35, ZONE))
     first = facts.days_from(day, 1, -7)[0], facts.days_from(day, 1, 7)[0]
-    return screens.pages(f.home(), f.detail(), f.week(first[0]), f.week(first[1]), f.month(), f.night(), f.offline())
+    return screens.pages(f.home(), f.detail(), f.week(first[0]), f.week(first[1]), f.month(), f.night(), f.offline(day))
 
 
 def main():
@@ -43,6 +43,11 @@ def main():
     life = [dict(title=LONG, story='<p>' + 'He was a man of whom a very great deal could be said by those who knew him. ' * 5 + '</p>')]
     crowded = told(date(2022, 1, 12), CROWDED, full, forecast(date(2022, 1, 12), code=75, chance=90), life)
     wanted |= {f'full-{name}': body for name, (_, body) in crowded.items() if name not in ('icon', 'offline')}
+    # Five plans today and one on each of the next three days: whatever is left off must be told.
+    today = [(12, h, f'Errand number {h} in town') for h in range(9, 14)]
+    later = ics(*[f'SUMMARY:{name}|DTSTART;TZID=America/Chicago:202201{day:02}T{hour:02}0000' for day, hour, name in today + [(13, 9, 'Dentist'), (14, 9, 'Library'), (15, 9, 'Bake sale')]],
+                *[f'SUMMARY:{name}|DTSTART;TZID=America/Chicago:202201{day}T180000' for day, name in ((18, 'Pack coats, boots, gloves, hats'), (20, 'Supper'))])
+    wanted |= {f'three-{name}': body for name, (_, body) in told(date(2022, 1, 12), later).items() if name in ('today', 'month')}
     for name, body in wanted.items():
         (html / f'{name}.html').write_text(body)
     done = subprocess.run(['node', str(Path(__file__).parent.parent / 'render.js'), str(html), str(out)], capture_output=True, text=True)

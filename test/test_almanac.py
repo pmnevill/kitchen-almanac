@@ -81,6 +81,11 @@ class Church(unittest.TestCase):
         self.assertEqual(church.season(self.at(4, feasts=['Leavetaking of Pascha / Forefeast of Ascension'])), 'Leavetaking of Pascha')
         self.assertEqual(church.saints(self.at(4, feasts=None, summary_title='', saints=['Presanctified Liturgy', 'Samaritan Woman', 'St Nina'])), ['Saint Nina'])
 
+    def test_saints_with_fast_or_lent_in_their_names(self):
+        names = ['Hieromartyr Valentine, Bishop of Interamna', 'St John the Silent', 'St John the Faster', 'Begin Dormition Fast']
+        self.assertEqual(church.saints(self.at(4, feasts=None, summary_title='', saints=names)),
+                         ['Hieromartyr Valentine, Bishop of Interamna', 'Saint John the Silent', 'Saint John the Faster'])
+
     def test_season_counts_and_never_names_the_fast(self):
         december = self.at(3, month=12, day=21, fast_level=5, fast_abstentions=['meat'], feasts=None, titles=['Tuesday of the 27th week after Pentecost'])
         self.assertEqual(church.season(december), 'Four days until the Nativity')
@@ -167,6 +172,18 @@ class Family(unittest.TestCase):
                      'SUMMARY:Lenten supper|DTSTART;TZID=America/Chicago:20220103T180000', 'SUMMARY:Pancake breakfast|DTSTART;VALUE=DATE:20220103')
         events = family.read([PLANS], date(2022, 1, 3), date(2022, 1, 3), ZONE, [parish])
         self.assertEqual(family.on(events, date(2022, 1, 3)), ['Piano lesson, 4:00', 'Pancake breakfast', 'Great Vespers, 9:00', 'Lenten supper, 6:00'])
+
+    def test_a_parish_tells_the_fast_in_many_ways(self):
+        notes = ('Fish, Wine & Oil Allowed', 'Wine and oil', 'Abstain from meat', 'Xerophagy', 'No meat', 'Cheesefare Week', 'Strict', 'Oil permitted')
+        plans = ('Fish fry', 'Cheese making class', 'Saint Valentine')
+        parish = ics(*[f'SUMMARY:{name}|DTSTART;VALUE=DATE:20220103' for name in notes + plans])
+        self.assertEqual({e['title'] for e in family.read([], date(2022, 1, 3), date(2022, 1, 3), ZONE, [parish])}, set(plans))
+
+    def test_a_spoiled_event_does_not_cost_the_rest(self):
+        plans = ics('SUMMARY:Dentist|DTSTART;TZID=America/Chicago:20220103T101500', 'SUMMARY:No start', 'SUMMARY:Bad start|DTSTART:soon',
+                    'SUMMARY:Two rules|DTSTART;TZID=America/Chicago:20220103T120000|RRULE:FREQ=WEEKLY|RRULE:FREQ=MONTHLY')
+        events = family.read([plans], date(2022, 1, 3), date(2022, 1, 3), ZONE)
+        self.assertEqual([(e['title'], e['routine']) for e in events], [('Dentist', False), ('Two rules', True)])
 
     def test_a_late_evening_stays_on_its_day(self):
         party = family.read([ics('SUMMARY:Party|DTSTART;TZID=America/Chicago:20220107T200000|DTEND;TZID=America/Chicago:20220108T010000')], date(2022, 1, 8), date(2022, 1, 9), ZONE)
@@ -284,6 +301,76 @@ class Running(unittest.TestCase):
         self.almanac.round()
         self.assertEqual(self.almanac.now['page'], 'offline')
 
+        self.assertIn('no news from home yet', self.bodies['offline'])
+
+    def test_the_psalm_page_tells_the_day_the_news_stopped(self):
+        self.almanac.round()
+        self.down = {'weather', 'plans', 'church'}
+        for days in (140, 1, 1):
+            self.later(days=days)
+            self.assertEqual(self.almanac.now['page'], 'offline')
+            self.assertIn('since January 5', re.sub('<[^>]+>', '', self.bodies['offline']))
+        self.assertEqual(len(self.photographs), 1)                                # the one drawn on the last good day still serves
+
+    def test_a_new_setting_never_shows_the_old_news(self):
+        self.almanac.round()
+        self.settings.units, self.settings.calendars = 'celsius', []
+        self.down = {'weather'}
+        self.time += timedelta(minutes=5)
+        self.almanac = self.start()
+        self.almanac.round()
+        self.assertNotIn('54°', self.bodies['today'])
+        self.assertIn('weather hidden', self.bodies['today'])
+        self.assertEqual([p.name for p in (self.settings.data / 'news').iterdir() if not p.name.startswith('church')], [])      # and the old is thrown away
+
+    def test_a_full_disk_leaves_the_page_up(self):
+        self.almanac.round()
+        before = self.almanac.now
+
+        def full(*_, **__):
+            raise OSError(28, 'No space left on device')
+        real, Path.write_text = Path.write_text, full
+        self.addCleanup(setattr, Path, 'write_text', real)
+        self.later(hours=2)
+        self.assertEqual(self.almanac.now['page'], before['page'])
+        self.later(hours=6)
+        self.assertIn('OSError', ' '.join(self.almanac.worries()))
+
+    def test_pages_turn_on_time_when_the_internet_hangs(self):
+        self.almanac.round()
+        hang = threading.Event()
+
+        def hanging(_):
+            hang.wait()
+            raise TimeoutError
+        almanac.fetch = hanging
+        self.addCleanup(lambda: (hang.set(), self.almanac.gatherer.join()))
+        self.almanac.PATIENCE = .05
+        self.time = datetime(2022, 1, 5, 20, 0, tzinfo=ZONE)
+        self.almanac.round()
+        self.assertEqual(self.almanac.now['page'], 'night')
+        self.later(minutes=20)
+        self.assertIn('the almanac has stopped looking for news', self.almanac.worries())
+
+    def test_a_clock_that_was_wrong(self):
+        self.time += timedelta(days=400)
+        self.almanac.round()
+        self.time -= timedelta(days=400)
+        self.asked.clear()
+        self.almanac.round()
+        self.assertTrue(any('open-meteo' in a for a in self.asked))
+        self.assertTrue(any('plans' in a for a in self.asked))
+        self.assertIn('54°', self.bodies['today'])
+
+    def test_a_missing_church_month_is_told(self):
+        self.time = datetime(2022, 1, 29, 9, 0, tzinfo=ZONE)
+        self.almanac.round()
+        self.assertNotIn('hidden', self.bodies['today'])
+        (self.settings.data / 'news' / 'church-new-2022-02.json').unlink()
+        self.down = {'church'}
+        self.later(minutes=1)
+        self.assertIn('some church days hidden', self.bodies['today'])
+
     def test_the_calendar_address_is_never_told(self):
         self.down = {'plans'}
         self.almanac.round()
@@ -321,6 +408,9 @@ class Running(unittest.TestCase):
         status, picture, headers = get('/screen.png')
         self.assertEqual((status, picture), (200, b'picture of today'))
         self.assertEqual(get('/screen.png', **{'If-None-Match': headers['ETag']})[0], 304)
+        self.time += timedelta(days=1)                                             # and nothing has been drawn since
+        self.assertEqual(get('/screen.png')[1], b'picture of offline')
+        self.time -= timedelta(days=1)
         news = json.loads(get('/now.json')[1])
         self.assertEqual(get('/' + news['pages']['month']['src'])[1], b'picture of month')
         self.assertIn(b'Kitchen almanac', get('/')[1])
@@ -335,7 +425,7 @@ class Setting(unittest.TestCase):
         self.assertEqual(almanac.Settings(self.good).calendars, [])
 
     def test_mistakes_are_explained(self):
-        for wrong in ({'TZ': ''}, {'ALMANAC_LATITUDE': 'north'}, {'ALMANAC_CHURCH': 'ancient'}, {'ALMANAC_NIGHT': '8pm'}, {'ALMANAC_ICON': '19:00'}, {'ALMANAC_CALENDARS': 'my-secret'}):
+        for wrong in ({'TZ': ''}, {'TZ': 'America/Chicgo'}, {'ALMANAC_LATITUDE': '395'}, {'ALMANAC_LATITUDE': 'north'}, {'ALMANAC_CHURCH': 'ancient'}, {'ALMANAC_NIGHT': '8pm'}, {'ALMANAC_ICON': '19:00'}, {'ALMANAC_CALENDARS': 'my-secret'}):
             with self.subTest(wrong), self.assertRaises(SystemExit) as told:
                 almanac.Settings(self.good | wrong)
             self.assertNotIn('my-secret', str(told.exception))

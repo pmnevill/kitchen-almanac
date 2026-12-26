@@ -15,7 +15,22 @@ import recurring_ical_events
 import sun
 
 FASTING = re.compile(r'\bfast(s|ing)?\b', re.I)                         # not "breakfast"
-SEASON_OF_FASTING = re.compile(r'\blent(en)?\b|fare\b', re.I)          # an all-day "Great Lent"; a Lenten supper at 6:00 is a plan
+# Only in an all-day note, such as "Great Lent" or "Fish, wine & oil allowed": a Lenten supper at 6:00 is a plan.
+FASTING_NOTE = re.compile(r"""\blent(en)?\b | fare\b | \babst(ain|inence) | xerophag | \bdry\ eating | \bstrict\b
+    | \bwine\b.*\boil\b | \boil\b.*\bwine\b | \b(no|without)\ (meat|dairy|fish|oil|wine)\b | \b(meat|dairy|cheese|eggs?|fish|oil|wine)\b.*\b(allowed|permitted)\b
+    | \bmeatless\b""", re.I | re.X)
+
+
+def _rules(event):
+    rules = event.get('RRULE') or []
+    return rules if isinstance(rules, list) else [rules]        # some programs write two for one event
+
+
+def _readable(event):
+    try:
+        return bool(event.start and event.end)
+    except Exception:                                           # icalendar has a different one for each way to go wrong
+        return False
 
 
 def read(files, first, last, zone, parish=()):
@@ -24,8 +39,9 @@ def read(files, first, last, zone, parish=()):
     found = {}
     for words, theirs in [(w, False) for w in files] + [(w, True) for w in parish]:
         calendar = icalendar.Calendar.from_ical(words)
-        often = {str(e.get('UID')) for e in calendar.walk('VEVENT')
-                 if e.get('RRULE') and str(e['RRULE'].get('FREQ', [''])[0]).upper() in ('DAILY', 'WEEKLY')}
+        # One spoiled event must not cost the family the whole calendar.
+        calendar.subcomponents = [e for e in calendar.subcomponents if e.name != 'VEVENT' or _readable(e)]
+        often = {str(e.get('UID')) for e in calendar.walk('VEVENT') if any(str(rule.get('FREQ', [''])[0]).upper() in ('DAILY', 'WEEKLY') for rule in _rules(e))}
         for event in recurring_ical_events.of(calendar, skip_bad_series=True).between(first, last + timedelta(days=1)):
             title = ' '.join(str(event.get('SUMMARY', '')).split())
             if not title or str(event.get('STATUS', '')).upper() == 'CANCELLED' or str(event.get('CLASS', 'PUBLIC')).upper() != 'PUBLIC':
@@ -40,7 +56,7 @@ def read(files, first, last, zone, parish=()):
             else:
                 start, at, order = begins, None, time.min
                 end = max(start, ends - timedelta(days=1))          # an all-day event ends the morning after
-            if theirs and (FASTING.search(title) or not at and SEASON_OF_FASTING.search(title)):
+            if theirs and (FASTING.search(title) or not at and FASTING_NOTE.search(title)):
                 continue
             if theirs and (start, False, order, title) in found:      # the family wrote it down as well
                 continue

@@ -1,5 +1,6 @@
 # Tests every change, builds the container and starts it. On main, also publishes it as
 # ghcr.io/pmnevill/kitchen-almanac: "latest", and "sha-<commit>" for a server that pins its versions.
+# Each is built and tried on both kinds of computer: the usual (amd64) and a Raspberry Pi's (arm64).
 name: image
 on:
   pull_request:
@@ -10,7 +11,12 @@ permissions:
   packages: write
 jobs:
   image:
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { kind: amd64, runner: ubuntu-24.04 }
+          - { kind: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,9 +31,18 @@ jobs:
           docker logs almanac
           docker logs almanac 2>&1 | grep -q 'drew offline'
           docker exec almanac /opt/almanac/bin/python almanac.py health 2>&1 | grep -q 'never fetched'
-      - name: Publish
+      - name: Send it, under a name of its own
         if: github.ref == 'refs/heads/main'
-        env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}", NAME: "ghcr.io/pmnevill/kitchen-almanac" }
+        env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}", NAME: "ghcr.io/pmnevill/kitchen-almanac:sha-${{ github.sha }}-${{ matrix.kind }}" }
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for tag in latest "sha-${GITHUB_SHA::7}"; do docker tag almanac "$NAME:$tag"; docker push "$NAME:$tag"; done
+          docker tag almanac "$NAME" && docker push "$NAME"
+  publish:                                  # only when both are good: one name that suits either computer
+    if: github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}", NAME: ghcr.io/pmnevill/kitchen-almanac }
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$NAME:latest" -t "$NAME:sha-${GITHUB_SHA::7}" "$NAME:sha-$GITHUB_SHA-amd64" "$NAME:sha-$GITHUB_SHA-arm64"

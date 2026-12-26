@@ -82,17 +82,18 @@ async function look() {
   else if (!ready[now]) show(home());
 }
 
-function put(k) { page.src = ready[k].src; page.alt = ready[k].alt; page.dataset.page = now = k; }
+function put(k, picture = ready[k]) { page.src = picture.src; page.alt = picture.alt; page.dataset.page = now = k; }
 
 async function show(k) {
   if (turning || !ready[k] || k === now && page.src === ready[k].src) return;
   turning = true;
+  const picture = ready[k];           // look() may withdraw it before the page has turned
   if (eink) {                         // about two seconds, with one dark flash, as e-ink does
     await wait(500);
-    put(k); page.className = 'neg'; await wait(600);
+    put(k, picture); page.className = 'neg'; await wait(600);
     page.className = 'blank'; await wait(500);
     page.className = ''; await wait(300);
-  } else put(k);
+  } else put(k, picture);
   turning = false;
   clearTimeout(returnTimer);
   if (k in BACK) returnTimer = setTimeout(() => show(home()), RETURN_AFTER);

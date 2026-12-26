@@ -107,6 +107,7 @@ class Facts:
             told.update(sky=weather['sky'], words=f'{weather["words"]}, {weather["high"]}°'.replace('-', '−'))
         return told
 
-    def offline(self):
-        """Drawn afresh each day, so the date on it is the last day there was news."""
-        return dict(OFFLINE_VERSE, note=f'no news from home since {long_date(self.today)}')
+    def offline(self, since):
+        """`since` is the last day there was news, or None. It is drawn afresh each good day with that day's date,
+        ready for a screen that loses touch with this computer."""
+        return dict(OFFLINE_VERSE, note=f'no news from home since {long_date(since)}' if since else 'no news from home yet')

@@ -280,8 +280,8 @@ def month(m):
             cells += f'<div><b class="other">{n + m["length_before"] if n < 1 else n - m["length"]}</b></div>'
             continue
         fast, today = m['fasts'].get(n, 'none'), n == m['today']
-        if n in m['events']:
-            word = f'<p class="word" data-fit=".7">{text(m["events"][n]).replace(", ", ",<br>")}</p>'
+        if n in m['events']:                         # the time goes beneath
+            word = f'<p class="word" data-fit=".7">{re.sub(r", (?=[0-9:]+$)", ",<br>", text(m["events"][n]))}</p>'
         else:
             word = f'<p class="word {"great fell" if fast == "feast" else "saint"}" data-fit=".7">{text(m["saints"].get(n, ""))}</p>'
         beside = (58 if n < 10 else 80) + (10 if today else 0)       # just after the number
