@@ -1,9 +1,9 @@
-// Turn build/*.html into pictures the panel can show: 1872 x 1404, 16 grays.
+// Turn build/*.html into pictures the panel can show: 1404 x 1872, 16 grays.
 //     node render.js [output folder]        (default: docs/pages, which the iPad page shows)
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const WIDTH = 1872, HEIGHT = 1404;
+const WIDTH = 1404, HEIGHT = 1872;
 const out = path.resolve(process.argv[2] || path.join(__dirname, 'docs/pages'));
 const build = path.join(__dirname, 'build');
 

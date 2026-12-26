@@ -42,9 +42,9 @@ button:focus-visible{outline:3px solid #9a6a3c;outline-offset:2px}
 </section>
 <script>
 {
-// Every page is a picture at the panel's own size, 1872 x 1404, in its 16 grays.
+// Every page is a picture at the panel's own size, 1404 x 1872, in its 16 grays.
 const PAGES = {
-  'today':        'Today: Monday, December 21. Sunny, 44 degrees. Strict fast.',
+  'today':        'Today: Monday, December 21. Sunny, 44 degrees. Four days until the Nativity.',
   'week-past':    'The week past, December 14 to 20',
   'week-to-come': 'The week to come, December 28 to January 3',
   'month':        'December, with the fast for each day',
@@ -53,9 +53,10 @@ const PAGES = {
   'busy':         'A busy week',
   'no-weather':   'A day when the weather could not be fetched',
   'night':        'Good night: what tomorrow brings',
+  'icon':         'An icon of the Nativity of Christ',
   'offline':      'A psalm verse, shown when there is no news from home'
 };
-const DAYS = {feast: 'Feast', busy: 'Busy week', 'no-weather': 'No weather', night: 'Night', offline: 'Offline'};
+const DAYS = {feast: 'Feast', busy: 'Busy week', 'no-weather': 'No weather', night: 'Night', icon: 'Icon', offline: 'Offline'};
 // Which page a swipe leads to. The four views sit around today, so the opposite swipe goes back.
 const MOVES = {
   'today':        {left: 'week-to-come', right: 'week-past', down: 'month', up: 'today-detail'},
@@ -65,7 +66,7 @@ const MOVES = {
   'today-detail': {down: 'today'}
 };
 const RETURN_AFTER = 2 * 60 * 1000;   // back to today by itself
-const PANEL_INCHES = 8.24;            // width of the real screen
+const PANEL_INCHES = 6.19;            // width of the real screen, upright
 
 const $ = id => document.getElementById(id);
 const page = $('page'), bar = $('bar');
@@ -139,10 +140,10 @@ else $('full').addEventListener('click', async () => {
 function fit() {
   const perInch = Math.min(screen.width, screen.height) === 744 ? 163 : 132;    // iPad mini, or any other iPad
   const real = PANEL_INCHES * perInch, isPad = navigator.maxTouchPoints > 1;
-  let w = Math.min(innerWidth, innerHeight * 4 / 3); if (isPad) w = Math.min(w, real);
-  $('screen').style.width = w + 'px'; $('screen').style.height = w * 3 / 4 + 'px';
+  let w = Math.min(innerWidth, innerHeight * 3 / 4); if (isPad) w = Math.min(w, real);
+  $('screen').style.width = w + 'px'; $('screen').style.height = w * 4 / 3 + 'px';
   $('size').textContent = !isPad ? 'Sample weather and events.'
-    : innerHeight > innerWidth ? 'Turn the iPad on its side to see it close to its real size.'
+    : innerWidth > innerHeight ? 'Turn the iPad upright to see it close to its real size.'
     : `Shown at about ${Math.round(w / real * 100)}% of the real screen's size on a current iPad. Sample weather and events.`;
 }
 addEventListener('resize', fit);
