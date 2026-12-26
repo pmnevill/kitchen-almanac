@@ -4,10 +4,12 @@
   "description": "A handmade e-ink kitchen almanac",
   "scripts": {
     "build": "python3 screens.py && node render.js",
-    "test": "node test/ipad.test.js"
+    "test": "python3 -m unittest discover test && python3 test/look.py && node test/ipad.test.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
   },
-  "engines": { "node": ">=22.2" }
+  "engines": {
+    "node": ">=22.2"
+  }
 }

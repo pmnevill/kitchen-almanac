@@ -1,0 +1,48 @@
+# Tests every change, builds the container and starts it. On main, also publishes it as
+# ghcr.io/pmnevill/kitchen-almanac: "latest", and "sha-<commit>" for a server that pins its versions.
+# Each is built and tried on both kinds of computer: the usual (amd64) and a Raspberry Pi's (arm64).
+name: image
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    strategy:
+      matrix:
+        include:
+          - { kind: amd64, runner: ubuntu-24.04 }
+          - { kind: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -r requirements.txt && npm install && npx playwright install --with-deps --only-shell chromium
+      - run: npm test
+      - run: docker build -t almanac .
+      - name: It starts with no network, shows the psalm verse and says what is wrong
+        run: |
+          docker run -d --name almanac --init --network none -e TZ=America/Chicago -e ALMANAC_LATITUDE=39.5 -e ALMANAC_LONGITUDE=-98.35 almanac
+          sleep 20
+          docker logs almanac
+          docker logs almanac 2>&1 | grep -q 'drew offline'
+          docker exec almanac /opt/almanac/bin/python almanac.py health 2>&1 | grep -q 'never fetched'
+      - name: Send it, under a name of its own
+        if: github.ref == 'refs/heads/main'
+        env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}", NAME: "ghcr.io/pmnevill/kitchen-almanac:sha-${{ github.sha }}-${{ matrix.kind }}" }
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag almanac "$NAME" && docker push "$NAME"
+  publish:                                  # only when both are good: one name that suits either computer
+    if: github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}", NAME: ghcr.io/pmnevill/kitchen-almanac }
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$NAME:latest" -t "$NAME:sha-${GITHUB_SHA::7}" "$NAME:sha-$GITHUB_SHA-amd64" "$NAME:sha-$GITHUB_SHA-arm64"

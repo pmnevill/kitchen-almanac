@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Draw every almanac screen as a web page, ready for render.js to turn into pictures.
 
-    python3 screens.py        writes build/*.html from the facts in sample.py
+    python3 screens.py        writes build/*.html from the facts in sample.py, for the demonstration in docs/
 
-This file decides how a screen looks. It holds no facts: the date, fast, weather, saints and
-events all come from sample.py, and later from the live calendar. Sizes and spacing are in screens.css.
+This file decides how a screen looks. It holds no facts: the date, fast, weather, saints and events come
+from facts.py when the almanac is live, or from sample.py. Sizes and spacing are in screens.css.
+
+Real names and plans can be any length. An element marked data-fit is shrunk until it fits on its line, by
+fit.js, down to the fraction given; one marked data-spare is the first to go if the page is too full.
 """
 import html
 import itertools
+import json
 import re
 from pathlib import Path
-
-import sample
 
 HERE = Path(__file__).parent
 BUILD = HERE / 'build'
@@ -34,7 +36,7 @@ def picture(name, width=None, height=None, at='', alt='', kind=''):
     width, height = width or round(w * height / h), height or round(h * width / w)
     kind = f'place {kind}'.strip() if at else kind
     place = (f' class="{kind}"' if kind else '') + (f' style="{at}"' if at else '')
-    return f'<img src="../art/{name}.png" alt="{alt}" width="{width}" height="{height}"{place}>'
+    return f'<img src="art/{name}.png" alt="{alt}" width="{width}" height="{height}"{place}>'
 
 
 # The hand-drawn pictures must keep the scale they were drawn at, so their lines all come out the
@@ -82,7 +84,7 @@ def frame(night=False):
 
 
 def initial(letter, size):
-    return f'<img src="../art/initial-{letter}.png" alt="{letter}" width="{size}" height="{size}">'
+    return f'<img src="art/initial-{letter}.png" alt="{letter}" width="{size}" height="{size}">'
 
 
 # ---------------------------------------------------------------- weather pictures
@@ -135,11 +137,12 @@ def weather(kind, size):
 # ---------------------------------------------------------------- fasting marks
 # Small enough to read as a quiet note, and different enough in outline to be told apart from a few
 # feet away. The feast sign is the one service books use for a great feast: a cross in a circle.
-FASTS = {'strict': 'Strict', 'oil': 'Wine and oil', 'fish': 'Fish', 'feast': 'Feast'}
+FASTS = {'strict': 'Strict', 'oil': 'Wine and oil', 'fish': 'Fish', 'dairy': 'No meat', 'feast': 'Feast'}
 MARKS = {
     'strict': '<path d="M20 3 L37 20 L20 37 L3 20 Z" fill="currentColor"/>',
     'oil': '<path d="M20 3.5 C25 12.5 32 18 32 25.5 A12 12 0 0 1 8 25.5 C8 18 15 12.5 20 3.5 Z" stroke-width="5"/>',
     'fish': '<path d="M3 8 C16 28 40 36 56 20 C40 4 16 12 3 32" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>',
+    'dairy': '<path d="M4 33 L36 33 L36 12 Z" stroke-width="5" stroke-linejoin="round"/>',       # a wedge of cheese, for the week before Lent
     'feast': '<circle cx="20" cy="20" r="18" stroke-width="3.6"/><path d="M20 9 V31 M9 20 H31" stroke-width="5.4"/>',
 }
 
@@ -163,6 +166,10 @@ def figures(words):
     return re.sub(r'\d+', r'<span class="figures">\g<0></span>', text(words))
 
 
+def degrees(n):
+    return f'{n}°'.replace('-', '−')         # a proper minus sign
+
+
 def rubric(words, after=''):
     return f'<div class="rubric"><p class="caps">¶ {words}</p>{after}</div>'
 
@@ -173,14 +180,14 @@ def date(day):
     first = f'{day["weekday"][1:]}, {day["date"]}' if feast else day['weekday'][1:]
     lines = feast or [day['date']]
     season = f'<p class="season fell">{figures(day["season"])}</p>' if day.get('season') else ''
-    return (f'<header class="date{" feast" if feast else ""}">{initial(day["weekday"][0], 246)}<div><p class="rest caps">{figures(first)}</p>'
+    return (f'<header class="date{" feast" if feast else ""}">{initial(day["weekday"][0], 246)}<div data-fit=".6"><p class="rest caps">{figures(first)}</p>'
             + ''.join(f'<h1 class="fell">{figures(line)}</h1>' for line in lines) + season + '</div></header>')
 
 
 def weather_now(now, sunset):
     wide = ' wide' if len(str(now['temp'])) > 2 else ''
-    return (f'<section class="corner now"><div>{weather(now["sky"], 124)}<p class="temp{wide}">{now["temp"]}°</p></div>'
-            f'<p class="sky">{now["words"]}</p><p class="more">Low {now["low"]}° · sunset {sunset}</p></section>')
+    return (f'<section class="corner now"><div>{weather(now["sky"], 124)}<p class="temp{wide}">{degrees(now["temp"])}</p></div>'
+            f'<p class="sky">{now["words"]}</p><p class="more">Low {degrees(now["low"])} · sunset {sunset}</p></section>')
 
 
 def sun_now(sunrise, sunset):
@@ -195,7 +202,7 @@ def week(days):
     """Seven days across the page, today boxed. The fasts are marks alone."""
     cells = ''
     for i, d in enumerate(days):
-        sky = f'<div class="sky{" wide" if d["high"] > 99 else ""}">{weather(d["sky"], 72)}<p>{d["high"]}°</p></div>' if 'sky' in d else ''
+        sky = f'<div class="sky{" wide" if d["high"] > 99 else ""}">{weather(d["sky"], 72)}<p>{degrees(d["high"])}</p></div>' if 'sky' in d else ''
         cells += (f'<li{"" if i else " class=boxed"}><p class="name"><span class="caps">{d["day"]}</span><b>{d["n"]}</b></p>{sky}'
                   f'<div class="fast">{mark(d["fast"], 32)}</div></li>')
     return f'<ul class="week">{cells}</ul>'
@@ -205,9 +212,11 @@ def events(days):
     """Today's events first, larger and never cut short. Then one line for each later day that has any."""
     today, later = days[0].get('events', []), [d for d in days[1:] if d.get('events')]
     parts = []
+    if not today and not later:
+        return '<section class="events"></section>'
     many = len(today) > 2
     if today:
-        parts.append(rubric('Today') + f'<div class="today{" many" if many else ""}"><div>{"".join(f"<p>{text(e)}</p>" for e in today)}</div></div>')
+        parts.append(rubric('Today') + f'<div class="today{" many" if many else ""}"><div>{"".join(f"<p data-fit='.7' data-wrap>{text(e)}</p>" for e in today)}</div></div>')
     if later:
         # A full week is set smaller. `room` is how many letters fit on a line, less when it must end in "and 1 more".
         crowded = len(later) + many > 4
@@ -219,14 +228,14 @@ def events(days):
                 shown.pop()
             hidden = len(d['events']) - len(shown)
             more = f'<span class="more">and {hidden} more</span>' if hidden else ''
-            lines += f'<li><span class="caps">{d["day"]} {figures(str(d["n"]))}</span><span class="what">{text(" · ".join(shown))}{more}</span></li>'
+            lines += f'<li data-spare><span class="caps">{d["day"]} {figures(str(d["n"]))}</span><span class="what" data-fit=".7">{text(" · ".join(shown))}{more}</span></li>'
         size = ' full' if len(later) == 6 else ' crowded' if crowded else ''
         parts.append(('' if today else rubric('The days ahead')) + f'<ul class="later{size}">{lines}</ul>')
     return f'<section class="events">{"".join(parts)}</section>'
 
 
 def saints(names):
-    return f'<section class="saints">{rubric("Commemorated today")}<div>{"".join(f"<p>{text(n)}</p>" for n in names)}</div></section>'
+    return f'<section class="saints">{rubric("Commemorated today")}<div>{"".join(f"<p data-fit='.75'>{text(n)}</p>" for n in names)}</div></section>'
 
 
 def note(words, kind=''):
@@ -242,7 +251,7 @@ def home(day):
     """The page that is up all day. The date, the week and the saints stay put from one day to the
     next: only the events between them grow and shrink. Without weather, the sun's times take its place."""
     corner = weather_now(day['now'], day['sunset']) if 'now' in day else sun_now(day['sunrise'], day['sunset'])
-    foot = f'<p class="greeting fell">{text(day["greeting"])}</p>' if 'greeting' in day else saints(day['saints'])
+    foot = f'<p class="greeting fell" data-fit=".6">{text(day["greeting"])}</p>' if 'greeting' in day else saints(day['saints']) if day.get('saints') else ''
     return (f'<main class="panel home"><div class="pair">{date(day)}{corner}</div>{week(day["week"])}{events(day["week"])}{foot}</main>'
             + (note(day['note']) if 'note' in day else ''))
 
@@ -253,9 +262,9 @@ BACK = note('back to today in two minutes, or press any button', 'back')
 def week_lines(words, beneath, days):
     lines = ''
     for d in days:
-        what = f'<p class="event">{text(" · ".join(d["events"]))}</p>' if d.get('events') else ''
+        what = f'<p class="event" data-fit=".7">{text(" · ".join(d["events"]))}</p>' if d.get('events') else ''
         lines += (f'<li><p class="name"><span class="caps">{d["day"]}</span><b>{d["n"]}</b></p><div class="fast">{mark(d["fast"], 32)}</div>'
-                  f'<div><p class="saint{" great fell" if d["fast"] == "feast" else ""}">{text(d["saint"])}</p>{what}</div></li>')
+                  f'<div><p class="saint{" great fell" if d["fast"] == "feast" else ""}" data-fit=".7">{text(d["saint"])}</p>{what}</div></li>')
     return f'<main class="panel">{title(words, beneath)}<ul class="lines">{lines}</ul></main>{BACK}'
 
 
@@ -271,10 +280,10 @@ def month(m):
             cells += f'<div><b class="other">{n + m["length_before"] if n < 1 else n - m["length"]}</b></div>'
             continue
         fast, today = m['fasts'].get(n, 'none'), n == m['today']
-        if n in m['events']:
-            word = f'<p class="word">{text(m["events"][n]).replace(", ", ",<br>")}</p>'
+        if n in m['events']:                         # the time goes beneath
+            word = f'<p class="word" data-fit=".7">{re.sub(r", (?=[0-9:]+$)", ",<br>", text(m["events"][n]))}</p>'
         else:
-            word = f'<p class="word {"great fell" if fast == "feast" else "saint"}">{text(m["saints"].get(n, ""))}</p>'
+            word = f'<p class="word {"great fell" if fast == "feast" else "saint"}" data-fit=".7">{text(m["saints"].get(n, ""))}</p>'
         beside = (58 if n < 10 else 80) + (10 if today else 0)       # just after the number
         cells += f'<div{" class=boxed" if today else ""}><b>{n}</b>{mark(fast, 30, f"left:{beside}px;top:28px")}{word}</div>'
     return (f'<main class="panel">{title(m["name"], m["beneath"])}<div><div class="month heads">{heads}</div>'
@@ -284,23 +293,30 @@ def month(m):
 def detail(day):
     """The only page that says the fast in words and explains the marks, because someone has to open it."""
     d = day['detail']
-    hours = ''.join(f'<div class="hour"><p class="caps">{when}</p><div>{weather(sky, 112)}<b>{temp}°</b></div></div>' for when, sky, temp in d['hours'])
-    first, *others = d['saints']
-    lines = lambda items, kind='': ''.join(f'<p{kind and f" class={kind}"}>{text(i)}</p>' for i in items)
-    key = ''.join(f'<div>{mark(fast, 30)}<p>{words}</p></div>' for fast, words in FASTS.items())
+    hours = ''.join(f'<div class="hour"><p class="caps">{when}</p><div>{weather(sky, 112)}<b>{degrees(temp)}</b></div></div>' for when, sky, temp in d['hours'])
+    lines = lambda items, kind='': ''.join(f'<p{kind and f" class={kind}"} data-fit=".7">{text(i)}</p>' for i in items)
+    saints = ''.join(f'<p class="saint{" first" if i == 0 else ""}" data-fit=".7"{" data-spare" if i else ""}>{text(name)}</p>'
+                     + (f'<p class="life">{text(d["life"])}</p>' if i == 0 and d['life'] else '') for i, name in enumerate(d['saints']))
+    # "No meat" belongs to one week of the year, so the key shows it only then.
+    key = ''.join(f'<div>{mark(fast, 30)}<p>{words}</p></div>' for fast, words in FASTS.items()
+                  if fast != 'dairy' or any(x['fast'] == 'dairy' for x in day['week']))
+    sun = f'<p>Sunrise {day["sunrise"]} · Sunset {day["sunset"]}</p>'
+    plans = day['week'][0].get('events', [])
+    today = f'<section>{rubric("Today")}{lines(plans)}</section>' if plans else ''
     return (f'<main class="panel"><div class="pair">{date(day)}{fast_now(day["week"][0]["fast"], *d["fast"])}</div>'
-            f'<section class="hours"><div>{hours}</div><p>Sunrise {day["sunrise"]} · Sunset {day["sunset"]}</p></section>'
-            f'<div class="detail two"><section>{rubric("Today")}{lines(day["week"][0].get("events", []))}</section><section>{rubric("Readings")}{lines(d["readings"])}</section></div>'
-            f'<section class="detail">{rubric("Commemorated today")}<p class="saint first">{text(first)}</p><p class="life">{text(d["life"])}</p>{lines(others, "saint")}</section>'
+            f'<section class="hours">{f"<div>{hours}</div>" if hours else ""}{sun}</section>'
+            f'<div class="detail two">{today}<section>{rubric("Readings")}{lines(d["readings"])}</section></div>'
+            f'<section class="detail">{rubric("Commemorated today")}{saints}</section>'
             f'<div class="key">{key}</div></main>{BACK}')
 
 
 def night(n):
     """What tomorrow brings, its events first. The fast is the mark beside the heading."""
-    what = f'<p class="what">{text(" · ".join(n["events"]))}</p>' if n['events'] else ''
+    what = f'<p class="what" data-fit=".6" data-wrap>{text(" · ".join(n["events"]))}</p>' if n['events'] else ''
+    sky = f'<div class="row">{weather(n["sky"], 122)}<p>{n["words"]}</p></div>' if 'sky' in n else ''
     return (f'<main class="panel night"><div><header>{initial("G", 300)}<div><p class="caps">ood night</p><p class="fell">{figures(n["date"])}</p></div></header>'
             f'<section><div>{rubric("Tomorrow", mark(n["fast"], 38))}{what}</div>'
-            f'<div class="row">{weather(n["sky"], 122)}<p>{n["words"]}</p></div><p class="saint">{text(n["saint"])}</p></section></div></main>')
+            f'{sky}<p class="saint" data-fit=".6" data-wrap>{text(n["saint"])}</p></section></div></main>')
 
 
 def offline(o):
@@ -315,28 +331,50 @@ def icon():
         'nativity', 1236, at='left:84px;top:84px', kind='icon', alt='The Nativity of Christ: the Mother of God resting beside the cave where he lies')
 
 
-def page(name, body):
-    (BUILD / f'{name}.html').write_text(
-        f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{name}</title>'
-        f'<link rel="stylesheet" href="../screens.css"><body>{body}</body></html>\n')
+def page(body):
+    """A whole page. Its pictures and fonts are found from this folder, so it can be saved anywhere."""
+    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><base href="{HERE.as_uri()}/">'
+            f'<link rel="stylesheet" href="screens.css"><body>{body}<script src="fit.js"></script></body></html>\n')
+
+
+# ---------------------------------------------------------------- the pages of a day
+def pages(day, detailed, past, coming, m, n, o):
+    """Every page, by name: {name: (what it says aloud, its html)}. The iPad page and the display ask for them by name."""
+    said = f'{day["weekday"]}, {day["date"]}.' + (f' {" ".join(day["feast"])}.' if day.get('feast') else '') + (
+        f' {day["now"]["words"]}, {day["now"]["temp"]} degrees.' if 'now' in day else '') + (f' {day["season"]}.' if day.get('season') else '')
+    told = {'today': (said, frame() + home(day))}
+    told['week-past'] = f'The week past, {past[0]}', frame() + week_lines('The week past', *past)
+    told['week-to-come'] = f'The week to come, {coming[0]}', frame() + week_lines('The week to come', *coming)
+    told['month'] = f'{m["name"]}, with the fast for each day', frame() + month(m)
+    told['today-detail'] = 'Today in detail: weather through the day, readings and saints', frame() + detail(detailed)
+    if n:
+        told['night'] = 'Good night: what tomorrow brings', frame(night=True) + night(n)
+    told['icon'] = 'An icon of the Nativity of Christ', icon()
+    return {name: (aloud, page(body)) for name, (aloud, body) in told.items()} | {'offline': pages_offline(o)}
+
+
+def pages_offline(o):
+    return 'A psalm verse, shown when there is no news from home', page(frame() + offline(o))
 
 
 def main():
+    """The demonstration: the sample day, and buttons for a few other kinds of day."""
+    import sample
+    told = pages(sample.TODAY, sample.TODAY, ('December 14 to 20', sample.WEEK_PAST), ('December 28 to January 3', sample.WEEK_TO_COME),
+                 sample.MONTH, sample.NIGHT, sample.OFFLINE)
+    others = {'feast': ('Feast', 'Christmas morning: the Nativity of Our Lord', sample.FEAST), 'busy': ('Busy week', 'A busy week', sample.BUSY),
+              'no-weather': ('No weather', 'A day when the weather could not be fetched', sample.NO_WEATHER)}
+    for name, (_, aloud, day) in others.items():
+        told[name] = aloud, page(frame() + home(day))
     BUILD.mkdir(exist_ok=True)
     for old in BUILD.glob('*.html'):
         old.unlink()
-    page('today', frame() + home(sample.TODAY))
-    page('feast', frame() + home(sample.FEAST))
-    page('busy', frame() + home(sample.BUSY))
-    page('no-weather', frame() + home(sample.NO_WEATHER))
-    page('week-past', frame() + week_lines('The week past', 'December 14 to 20', sample.WEEK_PAST))
-    page('week-to-come', frame() + week_lines('The week to come', 'December 28 to January 3', sample.WEEK_TO_COME))
-    page('month', frame() + month(sample.MONTH))
-    page('today-detail', frame() + detail(sample.TODAY))
-    page('night', frame(night=True) + night(sample.NIGHT))
-    page('offline', frame() + offline(sample.OFFLINE))
-    page('icon', icon())
-    print(f'{len(list(BUILD.glob("*.html")))} pages written to {BUILD}')
+    for name, (_, body) in told.items():
+        (BUILD / f'{name}.html').write_text(body)
+    tries = {name: label for name, (label, *_) in others.items()} | {'night': 'Night', 'icon': 'Icon', 'offline': 'Offline'}
+    (HERE / 'docs/now.json').write_text(json.dumps(
+        {'page': 'today', 'pages': {name: {'alt': aloud, 'src': f'pages/{name}.png'} for name, (aloud, _) in told.items()}, 'tries': tries}, indent=1) + '\n')
+    print(f'{len(told)} pages written to {BUILD}')
 
 
 if __name__ == '__main__':

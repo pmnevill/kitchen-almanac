@@ -1,11 +1,11 @@
 // Turn build/*.html into pictures the panel can show: 1404 x 1872, 16 grays.
-//     node render.js [output folder]        (default: docs/pages, which the iPad page shows)
+//     node render.js [folder of pages] [folder for pictures]      (default: build and docs/pages, the demonstration)
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
 const WIDTH = 1404, HEIGHT = 1872;
-const out = path.resolve(process.argv[2] || path.join(__dirname, 'docs/pages'));
-const build = path.join(__dirname, 'build');
+const build = path.resolve(process.argv[2] || path.join(__dirname, 'build'));
+const out = path.resolve(process.argv[3] || path.join(__dirname, 'docs/pages'));
 
 // A 4-bit gray PNG, written by hand so the project needs no image library. `gray` has one byte (0-15) per pixel.
 function png(gray) {
@@ -33,7 +33,9 @@ function png(gray) {
     const listen = r => failed.push(r.url());
     page.on('requestfailed', listen);
     await page.goto('file://' + path.join(build, file), { waitUntil: 'networkidle' });
-    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => 'ready' in document.body.dataset);          // set by fit.js when it has finished
+    const full = await page.evaluate(() => document.body.dataset.ready);
+    if (full) console.warn(`${file}: does not quite fit: ${full}`);
     page.off('requestfailed', listen);
     if (failed.length) throw new Error(`${file}: could not load ${failed.join(', ')}`);
     const shot = (await page.screenshot()).toString('base64');

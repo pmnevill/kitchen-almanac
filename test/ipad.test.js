@@ -4,9 +4,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const docs = path.join(__dirname, '../docs');
 
 const server = http.createServer((req, res) => {
-  const file = path.join(docs, req.url === '/' ? 'index.html' : path.normalize(req.url));
+  const file = path.join(docs, req.url === '/' ? 'index.html' : path.normalize(req.url.split('?')[0]));
   if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': file.endsWith('.png') ? 'image/png' : 'text/html' });
+  res.writeHead(200, { 'content-type': file.endsWith('.png') ? 'image/png' : file.endsWith('.json') ? 'application/json' : 'text/html' });
   res.end(fs.readFileSync(file));
 });
 
@@ -54,6 +54,16 @@ server.listen(0, async () => {
   check('a tap opens the options, and Night can be chosen', await shown(page) === 'night', await shown(page));
   await swipe(page, 0, 0); await page.click('text=Icon'); await pass(page, 4000);
   check('and so can the icon', await shown(page) === 'icon', await shown(page));
+  // The server withdraws a page just as someone turns to it.
+  const news = JSON.parse(fs.readFileSync(path.join(docs, 'now.json')));
+  delete news.pages.month;
+  await swipe(page, 0, 0); await page.click('text=Today'); await pass(page, 4000);
+  await page.route('**/now.json', r => r.fulfill({ json: news }));
+  await page.keyboard.press('ArrowUp');                                     // to the month
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));      // and it looks for news at once
+  await page.waitForTimeout(300); await pass(page, 65000);
+  check('a page withdrawn while turning to it gives way to today', await shown(page) === 'today' && !page.problems.length, `${await shown(page)} ${page.problems}`);
+  await swipe(page, -250, 0); check('  and pages still turn', await shown(page) === 'week-to-come', await shown(page));
   await browser.close(); server.close();
   console.log(failures ? `${failures} failed` : 'all passed'); process.exitCode = failures ? 1 : 0;
 });
