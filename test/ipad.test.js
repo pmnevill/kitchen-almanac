@@ -4,9 +4,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const docs = path.join(__dirname, '../docs');
 
 const server = http.createServer((req, res) => {
-  const file = path.join(docs, req.url === '/' ? 'index.html' : path.normalize(req.url));
+  const file = path.join(docs, req.url === '/' ? 'index.html' : path.normalize(req.url.split('?')[0]));
   if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': file.endsWith('.png') ? 'image/png' : 'text/html' });
+  res.writeHead(200, { 'content-type': file.endsWith('.png') ? 'image/png' : file.endsWith('.json') ? 'application/json' : 'text/html' });
   res.end(fs.readFileSync(file));
 });
 

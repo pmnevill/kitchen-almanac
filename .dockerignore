@@ -1,0 +1,8 @@
+.git
+.env
+data
+build
+node_modules
+docs/pages
+test
+__pycache__

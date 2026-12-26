@@ -1,0 +1,57 @@
+{
+ "page": "today",
+ "pages": {
+  "today": {
+   "alt": "Monday, December 21. Mostly sunny, 44 degrees. Four days until the Nativity.",
+   "src": "pages/today.png"
+  },
+  "week-past": {
+   "alt": "The week past, December 14 to 20",
+   "src": "pages/week-past.png"
+  },
+  "week-to-come": {
+   "alt": "The week to come, December 28 to January 3",
+   "src": "pages/week-to-come.png"
+  },
+  "month": {
+   "alt": "December, with the fast for each day",
+   "src": "pages/month.png"
+  },
+  "today-detail": {
+   "alt": "Today in detail: weather through the day, readings and saints",
+   "src": "pages/today-detail.png"
+  },
+  "night": {
+   "alt": "Good night: what tomorrow brings",
+   "src": "pages/night.png"
+  },
+  "icon": {
+   "alt": "An icon of the Nativity of Christ",
+   "src": "pages/icon.png"
+  },
+  "offline": {
+   "alt": "A psalm verse, shown when there is no news from home",
+   "src": "pages/offline.png"
+  },
+  "feast": {
+   "alt": "Christmas morning: the Nativity of Our Lord",
+   "src": "pages/feast.png"
+  },
+  "busy": {
+   "alt": "A busy week",
+   "src": "pages/busy.png"
+  },
+  "no-weather": {
+   "alt": "A day when the weather could not be fetched",
+   "src": "pages/no-weather.png"
+  }
+ },
+ "tries": {
+  "feast": "Feast",
+  "busy": "Busy week",
+  "no-weather": "No weather",
+  "night": "Night",
+  "icon": "Icon",
+  "offline": "Offline"
+ }
+}

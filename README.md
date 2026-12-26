@@ -2,11 +2,41 @@
 
 A handmade e-ink page for the kitchen. It shows the church day with its fasts and feasts, the weather, the week ahead and the saints commemorated, in the manner of a printed almanac and the engravings of Mount Athos.
 
-**Status:** proof of concept. The screens are drawn upright and can be tried on an iPad. They show sample facts for December 21, 2026; nothing is live yet.
+**Status:** the almanac runs, as one Docker container, and shows on an iPad or any browser. The e-ink screen comes later and will fetch the same pictures.
 
 <img src="docs/pages/today.png" alt="The day page" width="480">
 
-## Try it on an iPad
+## Run your own
+
+You need a computer that is always on and has [Docker](https://docs.docker.com/engine/install/). No accounts or keys are needed.
+
+```sh
+git clone https://github.com/pmnevill/kitchen-almanac && cd kitchen-almanac
+cp .env.example .env          # then fill in your time zone, your place and your calendar's address
+docker compose up -d
+```
+
+Open `http://<that computer's address>:8480` on the iPad. The first page takes about half a minute.
+
+| Setting | What it is |
+|---|---|
+| `TZ` | Your time zone, such as `America/Chicago` |
+| `ALMANAC_LATITUDE`, `ALMANAC_LONGITUDE` | Your place, for the weather, sunrise and sunset |
+| `ALMANAC_CALENDARS` | Private `.ics` addresses of your family calendars, with a space between them. Optional. `.env.example` says where Google and iCloud keep them |
+| `ALMANAC_CHURCH` | `new` (the default), `old` (Julian) or `greek` |
+| `ALMANAC_UNITS` | `fahrenheit` (the default) or `celsius` |
+| `ALMANAC_MORNING`, `ALMANAC_NIGHT`, `ALMANAC_ICON` | When the day's page, Good night and the icon come up: `5:00`, `20:00` and `22:00` |
+
+- **To keep an event off the kitchen wall,** mark it Private in the calendar (Google calls this Visibility).
+- **To see if all is well,** run `docker compose exec kitchen-almanac /opt/almanac/bin/python almanac.py health`, or watch the container's health in whatever you use for that. It turns unhealthy when the weather or a calendar has not been fetched for six hours, and says why. The page itself stays quiet about it.
+- **To update,** run `docker compose pull && docker compose up -d`.
+- **Keep it at home.** The page has no password, so anyone on your network can read your week. Don't open the port to the internet.
+
+On the iPad: tap Share, then Add to Home Screen, to be rid of Safari's bars. To keep it lit, set Settings > Display & Brightness > Auto-Lock to Never.
+
+## Try the demonstration
+
+This one needs no server. It shows sample facts for December 21, 2026.
 
 Open <https://pmnevill.github.io/kitchen-almanac/> and hold the iPad upright. To see it without Safari's bars, tap Share, then Add to Home Screen.
 
@@ -25,17 +55,35 @@ Swiping is only for this trial. The real one will have three buttons.
 
 ## How it fits together
 
-1. `sample.py` holds the facts: dates, fasts, saints, weather, events.
-2. `screens.py` lays them out as web pages, using `screens.css` for every size and gap, `art/` for the pictures and `fonts/` for the type.
-3. `render.js` photographs those pages in a browser and saves each as a 1404 × 1872 picture in 16 grays, which is what the panel shows.
-4. `docs/` is the iPad page. GitHub Pages serves it from the `main` branch. `docs/pages/` is made by step 3; don't edit it by hand.
+1. `almanac.py` runs all day. Each minute it sees what is due, fetches it, keeps it in the data folder, draws the pages that would look different, and serves them.
+2. `church.py`, `weather.py`, `family.py` and `sun.py` each read one kind of news and put it in the page's own words.
+3. `facts.py` gathers those into what each screen needs. `sample.py` holds the same shapes, made up, for the demonstration.
+4. `screens.py` lays them out as web pages, using `screens.css` for every size and gap, `art/` for the pictures and `fonts/` for the type. `fit.js` shrinks names and plans that are too long.
+5. `render.js` photographs those pages in a browser and saves each as a 1404 × 1872 picture in 16 grays, which is what the panel shows.
+6. `docs/index.html` is the iPad page, for the live almanac and the demonstration alike. GitHub Pages serves `docs/` from the `main` branch. `docs/pages/` and `docs/now.json` are made by `npm run build`; don't edit them by hand.
 
-To rebuild after a change (needs Python 3.12 or later and Node 22.2 or later):
+| Address | What it answers |
+|---|---|
+| `/` | The iPad page |
+| `/screen.png` | The picture that is up now. This is all an e-ink display needs; it answers 304 when nothing has changed |
+| `/now.json` | Which page is up, all the others, and when it stops being true |
+| `/health` | 200, or 503 with the reasons |
+
+Where the news comes from:
+
+| News | From | Fetched | Left off the page when older than |
+|---|---|---|---|
+| Fasts, feasts, saints, readings | [orthocal.info](https://orthocal.info) | Weekly, three months ahead | The months fetched run out |
+| Weather | [Open-Meteo](https://open-meteo.com) (CC BY 4.0, free for non-commercial use) | Hourly | 12 hours |
+| Plans | Your calendars | Every 10 minutes | 24 hours |
+| Sunrise, sunset | Worked out in `sun.py` | Never | Never |
+
+To work on it (needs Python 3.12 or later and Node 22.2 or later):
 
 ```sh
-npm install && npx playwright install chromium    # once
-npm run build                                     # draw and photograph every screen
-npm test                                          # try the swipes in a simulated iPad
+pip install -r requirements.txt && npm install && npx playwright install chromium    # once
+npm run build                                     # draw and photograph the demonstration
+npm test                                          # the facts, pages with far too much on them, and a simulated iPad
 ```
 
 ## Why it is built this way
@@ -43,6 +91,9 @@ npm test                                          # try the swipes in a simulate
 - **Pictures, not a live web page.** The display only has to fetch and show a picture. If the network or server is down, it keeps the last one.
 - **Everything is in this repo, fonts included.** A build doesn't depend on a font service still being there in ten years.
 - **Nothing out of date is ever shown.** With no fresh weather, sunrise and sunset take its place, since they are worked out from the date alone. With no news at all, the page becomes a psalm verse with no date on it.
+- **It draws only when something changes.** Every change makes an e-ink screen flash.
+- **The weather is judged by the daytime.** Forecast services name a day after its worst hour, so drizzle at 3 a.m. would draw rain on a fine day.
+- **Great feasts and month saints are named by hand,** in `church.py`, because the source's names are too long for a heading. Change them there.
 - **Drawn lines keep their scale.** The sun, moon, angels, star and waves were drawn at different sizes. `screens.py` sizes each one so all their lines come out 3.4 px thick. Don't resize them one at a time.
 - **Upright, like an icon.** The frame can hold a real icon one day, and the screen can show one.
 - **The fasts are marks, not words.** A kitchen has guests, and how a family fasts is its own business. Every page that comes up by itself shows a small mark at most, and the line under the date counts toward the feast instead of naming the fast. Only the detailed day, which someone has to open, says it in words and explains the marks.
@@ -56,7 +107,7 @@ The screen is a 10.3-inch e-ink panel, 1872 × 1404 pixels turned upright, with 
 
 ## Keep private things out
 
-This repo is public. Real events, the calendar address, keys and the home's location must never be committed. The events in `sample.py` are made up. When the live version is built, those come from a `.env` file, which git ignores.
+This repo is public. Real events, the calendar address, keys and the home's location must never be committed. The events in `sample.py` and the tests are made up. The real ones come from a `.env` file, which git ignores. The almanac never writes a calendar's address in its log or its health check.
 
 ## Credits
 

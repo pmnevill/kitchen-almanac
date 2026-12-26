@@ -1,0 +1,13 @@
+# docker compose up -d        after copying .env.example to .env and filling it in
+services:
+  kitchen-almanac:
+    image: ghcr.io/pmnevill/kitchen-almanac:latest
+    build: .                          # used if the image can't be downloaded, or with --build
+    container_name: kitchen-almanac
+    restart: unless-stopped
+    init: true                        # tidies up after the browser
+    env_file: .env
+    ports: ["8480:8480"]
+    volumes: ["almanac:/data"]
+volumes:
+  almanac:

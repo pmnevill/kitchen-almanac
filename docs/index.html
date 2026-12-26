@@ -23,6 +23,7 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;backgrou
 #bar.brief{width:max-content;max-width:calc(100% - 24px);padding:10px 18px;text-align:center}
 #bar.brief>:not(:first-child){display:none}
 #bar p{margin:0}
+.row[hidden]{display:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .row>span{color:var(--quiet);flex:0 0 118px}
 button{font:inherit;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);min-height:44px;padding:6px 14px;cursor:pointer}
@@ -36,61 +37,65 @@ button:focus-visible{outline:3px solid #9a6a3c;outline-offset:2px}
 <section id="bar" aria-label="Options">
   <p><strong>Swipe any way to turn the page.</strong> Tap for options.</p>
   <div class="row"><span>View</span><button id="home">Today</button><button id="full">Full screen</button></div>
-  <div class="row"><span>Other days</span><span id="days" class="row" style="flex:1 1 300px"></span></div>
+  <div class="row" id="others" hidden><span>Other days</span><span id="days" class="row" style="flex:1 1 300px"></span></div>
   <div class="row"><span>Page turns</span><button id="slow" aria-pressed="true">Like e-ink</button><button id="fast" aria-pressed="false">Instant</button></div>
   <p id="size"></p>
 </section>
 <script>
 {
-// Every page is a picture at the panel's own size, 1404 x 1872, in its 16 grays.
-const PAGES = {
-  'today':        'Today: Monday, December 21. Sunny, 44 degrees. Four days until the Nativity.',
-  'week-past':    'The week past, December 14 to 20',
-  'week-to-come': 'The week to come, December 28 to January 3',
-  'month':        'December, with the fast for each day',
-  'today-detail': 'Today in detail: weather through the day, readings and saints',
-  'feast':        'Christmas morning: the Nativity of Our Lord',
-  'busy':         'A busy week',
-  'no-weather':   'A day when the weather could not be fetched',
-  'night':        'Good night: what tomorrow brings',
-  'icon':         'An icon of the Nativity of Christ',
-  'offline':      'A psalm verse, shown when there is no news from home'
-};
-const DAYS = {feast: 'Feast', busy: 'Busy week', 'no-weather': 'No weather', night: 'Night', icon: 'Icon', offline: 'Offline'};
+// Every page is a picture at the panel's own size, 1404 x 1872, in its 16 grays. now.json says which one is up,
+// what the others are, and until when they are true. The live almanac answers it afresh; in the demonstration it is a file.
 // Which page a swipe leads to. The four views sit around today, so the opposite swipe goes back.
-const MOVES = {
-  'today':        {left: 'week-to-come', right: 'week-past', down: 'month', up: 'today-detail'},
-  'week-to-come': {right: 'today'},
-  'week-past':    {left: 'today'},
-  'month':        {up: 'today'},
-  'today-detail': {down: 'today'}
-};
+const AROUND = {left: 'week-to-come', right: 'week-past', down: 'month', up: 'today-detail'};
+const BACK = {'week-to-come': 'right', 'week-past': 'left', 'month': 'up', 'today-detail': 'down'};
 const RETURN_AFTER = 2 * 60 * 1000;   // back to today by itself
+const LOOK_AGAIN = 60 * 1000;         // for news
 const PANEL_INCHES = 6.19;            // width of the real screen, upright
 
 const $ = id => document.getElementById(id);
 const page = $('page'), bar = $('bar');
 const wait = ms => new Promise(r => setTimeout(r, ms));
-let now = 'today', turning = false, eink = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let news = null, now = null, turning = false, eink = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let returnTimer, barTimer;
+const ready = {};                     // each picture, already loaded, so pages still turn when the server is away
 
-const ready = Object.fromEntries(Object.keys(PAGES).map(k => { const i = new Image(); i.src = `pages/${k}.png`; return [k, i]; }));
+const home = () => news.good_until && Date.now() > news.good_until && ready.offline ? 'offline' : news.page;
 
-function put(k) { page.src = ready[k].src; page.alt = PAGES[k]; page.dataset.page = k; }
+async function look() {
+  let fresh;
+  try { fresh = await (await fetch('now.json', {cache: 'no-store'})).json(); } catch { fresh = null; }
+  if (fresh && fresh.pages) {
+    // Take the new pictures only once every one has arrived.
+    const coming = Object.entries(fresh.pages).filter(([k, p]) => !ready[k] || ready[k].dataset.src !== p.src).map(([k, p]) => {
+      const i = new Image(); i.dataset.src = p.src; i.src = p.src; i.alt = p.alt; return i.decode().then(() => [k, i]);
+    });
+    try {
+      for (const [k, i] of await Promise.all(coming)) ready[k] = i;
+      for (const k of Object.keys(ready)) if (!fresh.pages[k]) delete ready[k];
+      const first = !news; news = fresh;
+      if (first) { options(); fit(); put(home()); }
+    } catch {}
+  }
+  if (!news) return;
+  // Someone reading another page is left in peace; it goes back by itself.
+  if (!(now in BACK) && !(news.tries && now in news.tries)) show(home());
+  else if (!ready[now]) show(home());
+}
+
+function put(k) { page.src = ready[k].src; page.alt = ready[k].alt; page.dataset.page = now = k; }
 
 async function show(k) {
-  if (turning || k === now) return;
+  if (turning || !ready[k] || k === now && page.src === ready[k].src) return;
   turning = true;
-  await ready[k].decode().catch(() => {});
   if (eink) {                         // about two seconds, with one dark flash, as e-ink does
     await wait(500);
     put(k); page.className = 'neg'; await wait(600);
     page.className = 'blank'; await wait(500);
     page.className = ''; await wait(300);
   } else put(k);
-  now = k; turning = false;
+  turning = false;
   clearTimeout(returnTimer);
-  if (MOVES[k] && k !== 'today') returnTimer = setTimeout(() => show('today'), RETURN_AFTER);
+  if (k in BACK) returnTimer = setTimeout(() => show(home()), RETURN_AFTER);
   mark();
 }
 
@@ -99,7 +104,11 @@ function mark() {
   $('slow').setAttribute('aria-pressed', eink); $('fast').setAttribute('aria-pressed', !eink);
 }
 
-function swipe(dir) { hideBar(); show((MOVES[now] || {})[dir] || 'today'); }
+function swipe(dir) {
+  hideBar(); if (!news) return;
+  // The four views sit around the page that is up, so the opposite swipe goes back.
+  show(now in BACK ? home() : now === home() ? AROUND[dir] : home());
+}
 
 function hideBar() { clearTimeout(barTimer); bar.hidden = true; }
 function showBar(ms) { bar.hidden = false; clearTimeout(barTimer); if (ms) barTimer = setTimeout(hideBar, ms); }
@@ -121,11 +130,15 @@ const KEYS = {ArrowRight: 'left', ArrowLeft: 'right', ArrowUp: 'down', ArrowDown
 addEventListener('keydown', e => { if (KEYS[e.key]) { e.preventDefault(); swipe(KEYS[e.key]); } else if (e.key === 'Escape') hideBar(); });
 
 // ---- options
-for (const [k, name] of Object.entries(DAYS)) {
-  const b = document.createElement('button'); b.textContent = name; b.dataset.k = k;
-  b.addEventListener('click', () => { hideBar(); show(k); }); $('days').append(b);
+function options() {
+  $('others').hidden = !news.tries;
+  for (const [k, name] of Object.entries(news.tries || {})) {
+    const b = document.createElement('button'); b.textContent = name; b.dataset.k = k;
+    b.addEventListener('click', () => { hideBar(); show(k); }); $('days').append(b);
+  }
+  mark();
 }
-$('home').addEventListener('click', () => { hideBar(); show('today'); });
+$('home').addEventListener('click', () => { hideBar(); if (news) show(home()); });
 $('slow').addEventListener('click', () => { eink = true; mark(); });
 $('fast').addEventListener('click', () => { eink = false; mark(); });
 bar.addEventListener('pointerdown', () => clearTimeout(barTimer));
@@ -139,15 +152,18 @@ else $('full').addEventListener('click', async () => {
 // ---- size: as large as fits, but never larger than the real screen on an iPad
 function fit() {
   const perInch = Math.min(screen.width, screen.height) === 744 ? 163 : 132;    // iPad mini, or any other iPad
+  const sample = news && news.tries ? 'Sample weather and events.' : '';
   const real = PANEL_INCHES * perInch, isPad = navigator.maxTouchPoints > 1;
   let w = Math.min(innerWidth, innerHeight * 3 / 4); if (isPad) w = Math.min(w, real);
   $('screen').style.width = w + 'px'; $('screen').style.height = w * 4 / 3 + 'px';
-  $('size').textContent = !isPad ? 'Sample weather and events.'
+  $('size').textContent = !isPad ? sample
     : innerWidth > innerHeight ? 'Turn the iPad upright to see it close to its real size.'
-    : `Shown at about ${Math.round(w / real * 100)}% of the real screen's size on a current iPad. Sample weather and events.`;
+    : `Shown at about ${Math.round(w / real * 100)}% of the real screen's size on a current iPad. ${sample}`;
 }
 addEventListener('resize', fit);
-fit(); put('today'); mark(); bar.classList.add('brief'); showBar(8000);
+fit(); mark(); bar.classList.add('brief'); showBar(8000);
+look(); setInterval(look, LOOK_AGAIN);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });      // an iPad that slept
 }
 </script>
 </body>
