@@ -1,8 +1,12 @@
 """The family's plans, read from the private .ics address that Google Calendar and iCloud both offer.
 
-An event marked Private in the calendar is left off the page: that is the way to keep something off the
-kitchen wall without moving it to another calendar.
+An event marked Private is left off the page. Google Calendar can mark one; Apple's Calendar has no such mark,
+so there it goes in a calendar the almanac isn't given.
+
+A parish's calendar can be read too. Its events come after the family's own on each day, and its notes about
+fasting are left out, because guests read these pages and the marks already tell the cook.
 """
+import re
 from datetime import date, datetime, time, timedelta
 
 import icalendar
@@ -10,12 +14,15 @@ import recurring_ical_events
 
 import sun
 
+FASTING = re.compile(r'\bfast(s|ing)?\b', re.I)                         # not "breakfast"
+SEASON_OF_FASTING = re.compile(r'\blent(en)?\b|fare\b', re.I)          # an all-day "Great Lent"; a Lenten supper at 6:00 is a plan
 
-def read(files, first, last, zone):
+
+def read(files, first, last, zone, parish=()):
     """Events that touch first..last, in order: [{title, start, end, at, routine}], both ends whole days.
-    `files` is the text of each calendar. `routine` marks what comes round every day or week."""
+    `files` is the text of each family calendar and `parish` of each parish one. `routine` marks what comes round every day or week."""
     found = {}
-    for words in files:
+    for words, theirs in [(w, False) for w in files] + [(w, True) for w in parish]:
         calendar = icalendar.Calendar.from_ical(words)
         often = {str(e.get('UID')) for e in calendar.walk('VEVENT')
                  if e.get('RRULE') and str(e['RRULE'].get('FREQ', [''])[0]).upper() in ('DAILY', 'WEEKLY')}
@@ -33,8 +40,12 @@ def read(files, first, last, zone):
             else:
                 start, at, order = begins, None, time.min
                 end = max(start, ends - timedelta(days=1))          # an all-day event ends the morning after
+            if theirs and (FASTING.search(title) or not at and SEASON_OF_FASTING.search(title)):
+                continue
+            if theirs and (start, False, order, title) in found:      # the family wrote it down as well
+                continue
             if start <= last and end >= first:
-                found[(start, order, title)] = dict(title=title, start=start, end=end, at=at, routine=str(event.get('UID')) in often)
+                found[(start, theirs, order, title)] = dict(title=title, start=start, end=end, at=at, routine=str(event.get('UID')) in often)
     return [found[key] for key in sorted(found)]
 
 

@@ -49,9 +49,7 @@ class Settings:
             self.latitude, self.longitude = float(need('ALMANAC_LATITUDE')), float(need('ALMANAC_LONGITUDE'))
         except ValueError:
             raise SystemExit('almanac: ALMANAC_LATITUDE and ALMANAC_LONGITUDE must be numbers, such as 39.5 and -98.35')
-        self.calendars = [re.sub('^webcal:', 'https:', a) for a in env.get('ALMANAC_CALENDARS', '').split()]
-        if not all(a.startswith(('https://', 'http://')) for a in self.calendars):
-            raise SystemExit('almanac: ALMANAC_CALENDARS must be web addresses with a space between them')       # never print them: they are secret
+        self.calendars, self.parish = (self._addresses(env, name) for name in ('ALMANAC_CALENDARS', 'ALMANAC_PARISH_CALENDARS'))
         self.church = env.get('ALMANAC_CHURCH', '').strip() or 'new'
         if self.church not in church.KINDS:
             raise SystemExit(f'almanac: ALMANAC_CHURCH must be one of {", ".join(church.KINDS)}')
@@ -64,6 +62,13 @@ class Settings:
             raise SystemExit('almanac: the hours must run ALMANAC_MORNING, ALMANAC_NIGHT, ALMANAC_ICON through one day, before midnight')
         self.data = Path(env.get('ALMANAC_DATA') or HERE / 'data')
         self.port = int(env.get('ALMANAC_PORT') or 8480)
+
+    @staticmethod
+    def _addresses(env, name):
+        found = [re.sub('^webcal:', 'https:', a) for a in env.get(name, '').split()]
+        if not all(a.startswith(('https://', 'http://')) for a in found):
+            raise SystemExit(f'almanac: {name} must be web addresses with a space between them')       # never print them: they are secret
+        return found
 
     @staticmethod
     def _hour(env, name, usual):
@@ -155,7 +160,7 @@ class Almanac:
     def gather(self):
         s, today = self.settings, self.moment().date()
         self.shelf.freshen('weather.json', weather.address(s.latitude, s.longitude, s.zone_name, s.units), HOUR, lambda w: weather.read(json.loads(w)))
-        for i, address in enumerate(s.calendars):
+        for i, address in enumerate(s.calendars + s.parish):
             self.shelf.freshen(self.calendar_name(i, address), address, 10 * MINUTE, lambda w: family.read([w], today, today, s.zone))
         for ahead in range(-1, self.MONTHS_AHEAD + 1):
             year, month = month_of(today, ahead)
@@ -201,18 +206,18 @@ class Almanac:
             forecast = weather.read(json.loads(self.shelf.read('weather.json')))
         else:
             hidden.append(('weather', age))
-        names = [self.calendar_name(i, a) for i, a in enumerate(s.calendars)]
+        names = [self.calendar_name(i, a) for i, a in enumerate(s.calendars + s.parish)]
         fresh = [n for n in names if (self.shelf.age(n) or 0) < self.CALENDAR_KEEPS and self.shelf.age(n) is not None]
         if len(fresh) < len(names):
             hidden.append(('some plans' if fresh else 'plans', max((self.shelf.age(n) or 0 for n in names if n not in fresh), default=0) or None))
-        return facts.Facts(today, days, forecast, self.events(fresh, today), stories, (s.latitude, s.longitude, s.zone), self.missing(hidden))
+        return facts.Facts(today, days, forecast, self.events([n for n in fresh if n in names[:len(s.calendars)]], [n for n in fresh if n in names[len(s.calendars):]], today), stories, (s.latitude, s.longitude, s.zone), self.missing(hidden))
 
-    def events(self, names, today):
+    def events(self, names, parish, today):
         """Reading a calendar with years of repeating events takes a moment, so it's done only when one changes."""
-        key = today, tuple((n, self.shelf.path(n).stat().st_mtime) for n in names)
+        key = today, tuple((n, self.shelf.path(n).stat().st_mtime) for n in names + parish)
         if not self._read_events or self._read_events[0] != key:
             first, last = min(today.replace(day=1), today - timedelta(days=7)), today + timedelta(days=45)
-            self._read_events = key, family.read([self.shelf.read(n) for n in names], first, last, self.settings.zone)
+            self._read_events = key, family.read([self.shelf.read(n) for n in names], first, last, self.settings.zone, [self.shelf.read(n) for n in parish])
         return self._read_events[1]
 
     def missing(self, hidden):
@@ -288,7 +293,7 @@ class Almanac:
     def worries(self):
         """What whoever looks after the almanac should know, a line each. None of it is shown on the page."""
         s, today, found = self.settings, self.moment().date(), []
-        for name in ['weather.json'] + [self.calendar_name(i, a) for i, a in enumerate(s.calendars)]:
+        for name in ['weather.json'] + [self.calendar_name(i, a) for i, a in enumerate(s.calendars + s.parish)]:
             age = self.shelf.age(name)
             if age is None or age > self.WORRY:
                 found.append(f'{name}: {"never fetched" if age is None else f"last fetched {age / HOUR:.0f} hours ago"} ({self.shelf.failing.get(name, "waiting")})')
@@ -358,7 +363,7 @@ def main():
     almanac = Almanac(settings)
     server = ThreadingHTTPServer(('', settings.port), handler(almanac))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    log(f'listening on port {settings.port}; {len(settings.calendars)} family calendar(s)')
+    log(f'listening on port {settings.port}; {len(settings.calendars)} family calendar(s), {len(settings.parish)} parish')
     while True:
         almanac.round()
         time.sleep(60 - time.time() % 60 + 1)       # just after each minute turns, so pages change on time

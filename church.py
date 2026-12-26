@@ -98,6 +98,18 @@ NUMBERS = 'Zero One Two Three Four Five Six Seven Eight Nine Ten'.split()
 TELLS_THE_FAST = re.compile(r'fast|lent|fare\b', re.I)      # "Cheesefare Week" gives the fast away as surely as "Fast"
 
 
+# Sundays known by a name, counted from Pascha.
+SUNDAYS = {
+    -49: 'Forgiveness Sunday', -42: 'Sunday of Orthodoxy', -35: 'Saint Gregory Palamas', -28: 'Sunday of the Holy Cross', -21: 'Saint John of the Ladder',
+    -14: 'Saint Mary of Egypt', 7: 'Thomas Sunday', 14: 'Sunday of the Myrrhbearers', 21: 'Sunday of the Paralytic', 28: 'Sunday of the Samaritan Woman',
+    35: 'Sunday of the Blind Man', 42: 'Sunday of the Holy Fathers', 56: 'Sunday of All Saints',
+}
+# orthocal lists the day's place in the year and its greatest saint together, as "feasts". These are the first kind.
+A_TIME = re.compile(r'^(Eve|Day|Third Day) of|^(Sun|Satur)day |^Memorial |feast of|^Leavetaking')
+A_SUNDAY = re.compile(r'\bSunday\b|Fathers|All Saints|^New Martyrs')
+NOT_A_SAINT = re.compile(r'^Presanctified|^Beginning of|^(Paralytic|Samaritan Woman|Blind Man)$')     # the last are Sundays' names
+
+
 def _season_ends(d):
     today = date(d['year'], d['month'], d['day'])
     if d['fast_level'] == 2:
@@ -111,19 +123,22 @@ def season(d):
     It never names the fast: guests read this page (see README.md)."""
     if feast(d):
         return None
-    quiet = lambda names: [tidy(n) for n in names or () if not TELLS_THE_FAST.search(n)]
-    titles, feasts = quiet(d['titles']), quiet(d['feasts'])
+    quiet = lambda names, kind: [tidy(n.split(' / ')[0]) for n in names or () if kind.search(n) and not TELLS_THE_FAST.search(n)]
+    titles, times = quiet(d['titles'], re.compile('')), quiet(d['feasts'], A_TIME)
     if -8 <= d['pascha_distance'] <= 6 and titles:              # Lazarus Saturday, Holy Week and Bright Week
         return titles[0]
-    if d['weekday'] == 0 and feasts + titles:
-        return (feasts + titles)[0]
+    if d['weekday'] == 0:
+        named = [SUNDAYS.get(d['pascha_distance'])] + quiet(d['feasts'], A_SUNDAY) + titles
+        named = [n for n in named if n]
+        if named:
+            return named[0]
     if d['fast_level'] in SEASONS:
         days = (_season_ends(d) - date(d['year'], d['month'], d['day'])).days
         if days == 1:
             return f'The Eve of {SEASONS[d["fast_level"]]}'
         if days > 1:
             return f'{NUMBERS[days] if days < len(NUMBERS) else days} days until {SEASONS[d["fast_level"]]}'
-    return feasts[0] if feasts else None
+    return times[0] if times else None
 
 
 # ---------------------------------------------------------------- the saints
@@ -137,7 +152,9 @@ _PLAINER = [(re.compile(pattern), plain) for pattern, plain in (
     (r'^(The )?(Our )?(Holy )?Father(s?) among the Saints,?\s+', r'Saint\4 '),
     (r'^(The )?Our (Holy|Righteous|Venerable)( and God-bearing)? (Father|Mother)(s?)\s+', r'Saint\5 '),
     (r'^(The )?Venerable (Godbearing )?', 'Venerable '), (r'^Rt\. Blv\. ', 'Right-believing '), (r'\bGreatmartyr', 'Great Martyr'),
-    (r'^Eve of (the )?', 'Eve of the '), (r'(Fore|After)feast of (?=Nativity)', r'\1feast of the '), (r'\.$', ''),
+    (r'^Eve of (the )?', 'Eve of the '), (r'^Leavetaking (?!of )', 'Leavetaking of '), (r'\b(of|after|before) (?=(Nativity|Elevation|Exaltation|Meeting|Dormition|Ascension)$)', r'\1 the '),
+    (r'^All Saints of America, All Saints of Russia$', 'All Saints of America and Russia'), (r'\b1st Six\b', 'First Six'), (r'\b3rd Finding\b', 'Third Finding'), (r'Constantinopole', 'Constantinople'),
+    (r'\.$', ''),
 )]
 
 
@@ -153,10 +170,10 @@ def saints(d, besides=None):
     names = list(d['saints'] or ())
     ranked = [n for n in (d.get('summary_title') or '').split('; ') if n in names]
     # A saint of high rank is told as the day's "feast", such as the Protomartyr Stephen.
-    feasts = [f for f in d['feasts'] or () if not TELLS_THE_FAST.search(f) and not re.match(r'(Fore|After)feast|Leavetaking|Memorial|Sunday|Saturday', f)]
+    feasts = [f for f in d['feasts'] or () if not A_TIME.search(f) and not A_SUNDAY.search(f)]
     told = []
     for name in ([] if feast(d) else feasts) + ranked + names:
-        name = '' if TELLS_THE_FAST.search(name) else tidy(name)        # "Begin Dormition Fast" is listed among the saints
+        name = '' if TELLS_THE_FAST.search(name) or A_TIME.search(name) or NOT_A_SAINT.search(name) else tidy(name)        # "Begin Dormition Fast" is listed among the saints
         if name and name != besides and name not in told:
             told.append(name)
     return told

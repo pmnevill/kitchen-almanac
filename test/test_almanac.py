@@ -72,6 +72,15 @@ class Church(unittest.TestCase):
         # A great feast on a fast day shows the fast: that is what the cook needs.
         self.assertEqual(church.fast(self.at(6, fast_abstentions=['meat', 'dairy', 'eggs'])), 'fish')
 
+    def test_names_of_days(self):
+        def sunday(**d):
+            return self.at(16, weekday=0, **d)
+        self.assertEqual(church.season(sunday(pascha_distance=21, feasts=None, titles=['4th Sunday of Pascha'])), 'Sunday of the Paralytic')
+        self.assertEqual(church.season(sunday(pascha_distance=240, feasts=['Sunday before Nativity'])), 'Sunday before the Nativity')
+        self.assertEqual(church.season(self.at(4, feasts=['Leavetaking Exaltation'])), 'Leavetaking of the Exaltation')
+        self.assertEqual(church.season(self.at(4, feasts=['Leavetaking of Pascha / Forefeast of Ascension'])), 'Leavetaking of Pascha')
+        self.assertEqual(church.saints(self.at(4, feasts=None, summary_title='', saints=['Presanctified Liturgy', 'Samaritan Woman', 'St Nina'])), ['Saint Nina'])
+
     def test_season_counts_and_never_names_the_fast(self):
         december = self.at(3, month=12, day=21, fast_level=5, fast_abstentions=['meat'], feasts=None, titles=['Tuesday of the 27th week after Pentecost'])
         self.assertEqual(church.season(december), 'Four days until the Nativity')
@@ -151,6 +160,13 @@ class Family(unittest.TestCase):
 
     def test_routine(self):
         self.assertEqual({e['title'] for e in self.events if not e['routine']}, {'Dentist', 'Grandparents visit'})
+
+    def test_a_parish_calendar(self):
+        parish = ics('SUMMARY:Great Vespers|DTSTART;TZID=America/Chicago:20220103T090000', 'SUMMARY:Piano lesson|DTSTART;TZID=America/Chicago:20220103T160000',
+                     'SUMMARY:Strict Fast|DTSTART;VALUE=DATE:20220103', 'SUMMARY:Great Lent|DTSTART;VALUE=DATE:20220103',
+                     'SUMMARY:Lenten supper|DTSTART;TZID=America/Chicago:20220103T180000', 'SUMMARY:Pancake breakfast|DTSTART;VALUE=DATE:20220103')
+        events = family.read([PLANS], date(2022, 1, 3), date(2022, 1, 3), ZONE, [parish])
+        self.assertEqual(family.on(events, date(2022, 1, 3)), ['Piano lesson, 4:00', 'Pancake breakfast', 'Great Vespers, 9:00', 'Lenten supper, 6:00'])
 
     def test_a_late_evening_stays_on_its_day(self):
         party = family.read([ics('SUMMARY:Party|DTSTART;TZID=America/Chicago:20220107T200000|DTEND;TZID=America/Chicago:20220108T010000')], date(2022, 1, 8), date(2022, 1, 9), ZONE)

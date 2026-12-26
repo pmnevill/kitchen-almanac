@@ -23,11 +23,12 @@ Open `http://<that computer's address>:8480` on the iPad. The first page takes a
 | `TZ` | Your time zone, such as `America/Chicago` |
 | `ALMANAC_LATITUDE`, `ALMANAC_LONGITUDE` | Your place, for the weather, sunrise and sunset |
 | `ALMANAC_CALENDARS` | Private `.ics` addresses of your family calendars, with a space between them. Optional. `.env.example` says where Google and iCloud keep them |
+| `ALMANAC_PARISH_CALENDARS` | The same for a parish calendar. Its events come after the family's, and its notes about fasting are left out. Optional |
 | `ALMANAC_CHURCH` | `new` (the default), `old` (Julian) or `greek` |
 | `ALMANAC_UNITS` | `fahrenheit` (the default) or `celsius` |
 | `ALMANAC_MORNING`, `ALMANAC_NIGHT`, `ALMANAC_ICON` | When the day's page, Good night and the icon come up: `5:00`, `20:00` and `22:00` |
 
-- **To keep an event off the kitchen wall,** mark it Private in the calendar (Google calls this Visibility).
+- **To keep an event off the kitchen wall,** mark it Private in Google Calendar (under Visibility). Apple's Calendar has no such mark, so put it in a calendar the almanac isn't given.
 - **To see if all is well,** run `docker compose exec kitchen-almanac /opt/almanac/bin/python almanac.py health`, or watch the container's health in whatever you use for that. It turns unhealthy when the weather or a calendar has not been fetched for six hours, and says why. The page itself stays quiet about it.
 - **To update,** run `docker compose pull && docker compose up -d`.
 - **Keep it at home.** The page has no password, so anyone on your network can read your week. Don't open the port to the internet.
