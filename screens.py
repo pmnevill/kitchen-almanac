@@ -9,6 +9,7 @@ from facts.py when the almanac is live, or from sample.py. Sizes and spacing are
 Real names and plans can be any length. An element marked data-fit is shrunk until it fits on its line, by
 fit.js, down to the fraction given; one marked data-spare is the first to go if the page is too full.
 """
+import hashlib
 import html
 import itertools
 import json
@@ -85,16 +86,15 @@ def initial(letter, size):
 # ---------------------------------------------------------------- weather pictures
 SKY = {'sunny': 'Sunny', 'clear': 'Clear', 'partly': 'Partly cloudy', 'cloudy': 'Cloudy',
        'rain': 'Rain', 'snow': 'Snow', 'night': 'Clear night'}
-_numbers = itertools.count(1)
 
 
 def cloud(x, y, w, h, px):
     """A cloud in the engraved manner. `px` is one screen pixel in drawing units, so that the
     outline and shading keep their thickness however small the cloud is."""
-    name = f'cloud{next(_numbers)}'
     lobes = [(.18, .70, .20), (.36, .48, .25), (.60, .40, .28), (.82, .62, .20)]
     shape = ''.join(f'<ellipse cx="{x + w*cx:.1f}" cy="{y + h*cy:.1f}" rx="{w*r:.1f}" ry="{h*r*1.35:.1f}"/>' for cx, cy, r in lobes)
     shape += f'<rect x="{x + w*.08:.1f}" y="{y + h*.62:.1f}" width="{w*.86:.1f}" height="{h*.34:.1f}" rx="{h*.17:.1f}"/>'
+    name = 'cloud' + hashlib.sha256(shape.encode()).hexdigest()[:8]      # not a running number: the same page must always come out the same
     lengths = [.42, .30, .55, .47, .70, .62, .84, .78, .93, .97]      # shading runs further right lower down
     step, line, shading = max(4.6 * px, h * .085), y + h * .40, ''
     for i in itertools.count():

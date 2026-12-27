@@ -200,7 +200,7 @@ class Running(unittest.TestCase):
         self.down, self.asked, self.photographs = set(), [], []
         self.settings = almanac.Settings({'TZ': 'America/Chicago', 'ALMANAC_LATITUDE': '39.5', 'ALMANAC_LONGITUDE': '-98.35', 'ALMANAC_DATA': folder.name,
                                           'ALMANAC_CALENDARS': 'webcal://plans.example/secret-word/basic.ics'})
-        self.said = []
+        self.said, self.sky = [], 0
         for name, stand_in in (('fetch', self.fetch), ('log', self.said.append)):
             real = getattr(almanac, name)
             setattr(almanac, name, stand_in)
@@ -224,7 +224,7 @@ class Running(unittest.TestCase):
         if kind in self.down:
             raise urllib.error.URLError(f'no route to {address}')
         if kind == 'weather':
-            return json.dumps(forecast(self.time.date()))
+            return json.dumps(forecast(self.time.date(), code=self.sky))
         if kind == 'plans':
             return PLANS
         numbers = [int(n) for n in re.findall(r'/(\d+)', address)]
@@ -254,8 +254,12 @@ class Running(unittest.TestCase):
         for _ in range(3):
             self.later(minutes=10)
         self.assertEqual(len(self.photographs), 1)
-        self.later(days=1)
+        self.sky = 3                                                              # clouds are drawn, not pictures
+        self.later(hours=1)
+        self.later(minutes=1)
         self.assertEqual(len(self.photographs), 2)
+        self.later(days=1)
+        self.assertEqual(len(self.photographs), 3)
 
     def test_the_day_takes_its_turns(self):
         self.almanac.round()
