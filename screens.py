@@ -18,15 +18,13 @@ from pathlib import Path
 HERE = Path(__file__).parent
 BUILD = HERE / 'build'
 WIDTH, HEIGHT = 1404, 1872
-MARGIN = 112
 INK = '#111111'
 
 # ---------------------------------------------------------------- pictures
 # Size of each picture in art/, in its own pixels.
 ART = {
     'border': (1404, 1872), 'heaven': (1838, 386), 'angels': (2415, 651), 'waves': (2735, 256),
-    'sun-king': (801, 488), 'moon-lady': (909, 536), 'star': (291, 294), 'snowflake': (198, 200),
-    'sun': (887, 900), 'moon': (459, 800), 'nativity': (1236, 1704),
+    'star': (291, 294), 'snowflake': (198, 200), 'sun': (887, 900), 'moon': (459, 800), 'nativity': (1236, 1704),
 }
 
 
@@ -43,7 +41,7 @@ def picture(name, width=None, height=None, at='', alt='', kind=''):
 # same thickness. This is the usual line width in each drawing, measured in its own pixels. The
 # waves set the thickness (3.4 px) and the others are sized to it. The waves are drawn wider than
 # the page and cropped at both sides: shrinking them to fit would make their lines too thin.
-DRAWN_LINE = {'waves': 5, 'sun-king': 9, 'moon-lady': 9, 'star': 9, 'angels': 13}
+DRAWN_LINE = {'waves': 5, 'star': 9, 'angels': 13}
 WAVES_WIDTH = 1872
 SCREEN_LINE = DRAWN_LINE['waves'] * WAVES_WIDTH / ART['waves'][0]
 
@@ -59,23 +57,20 @@ def drawn(name, at, alt='', kind='ink'):
 
 
 def frame(night=False):
-    """The border, heaven with the angels, sun on the left, moon on the right, and the waves.
+    """The border, heaven with the angels, and the waves. The corners beside heaven are left empty,
+    except at night, when stars stand in them.
 
-    The pictures have white grounds. Class "ink" lets whatever lies behind one show through, so the
-    sun's and moon's tails can pass close to the border and the angels."""
-    heaven_width = 680                      # wide enough that the angels' wings clear the sun and moon
+    The pictures have white grounds. Class "ink" lets whatever lies behind one show through."""
+    heaven_width = 680
     heaven_height = round(ART['heaven'][1] * heaven_width / ART['heaven'][0])
     angels_left = (WIDTH - drawn_size('angels')[0]) // 2
     parts = [
         picture('border', WIDTH, HEIGHT, 'left:0;top:0'),
         picture('heaven', heaven_width, at=f'left:{(WIDTH - heaven_width) // 2}px;top:72px', alt='The segment of heaven', kind='ink'),
     ]
-    if night:                               # the sun has set, so stars take its place
-        parts += [drawn('star', f'left:{x}px;top:{y}px') for x, y in ((112, 112), (270, 92), (198, 214))]
-    else:
-        parts.append(drawn('sun-king', f'left:{MARGIN}px;top:92px', 'The sun'))
+    if night:                               # the same three on each side, mirrored
+        parts += [drawn('star', f'{side}:{x}px;top:{y}px') for side in ('left', 'right') for x, y in ((112, 112), (270, 92), (198, 214))]
     parts += [
-        drawn('moon-lady', f'right:{MARGIN}px;top:84px', 'The moon'),
         drawn('angels', f'left:{angels_left}px;top:{72 + heaven_height - 22}px', 'Two angels bearing the Chi-Rho', kind=''),   # their disc hides heaven's rim
         '<div class="cover"></div>',        # the border has no foot: only slivers would show between the waves
         drawn('waves', f'left:{(WIDTH - WAVES_WIDTH) // 2}px;bottom:0', kind=''),
