@@ -2,7 +2,7 @@
 
 | Files | Source | Terms |
 |---|---|---|
-| `border`, `heaven`, `angels`, `waves`, `sun-king`, `moon-lady`, `star`, `snowflake` | Drawn by Paul in Photoshop, inspired by the work of Jonathan Pageau. `snowflake` is the star filled in, and `border` is his border laid out again for an upright page. | © Paul |
+| `border`, `heaven`, `angels`, `waves`, `star`, `snowflake` | Drawn by Paul in Photoshop, inspired by the work of Jonathan Pageau. `snowflake` is the star filled in, and `border` is his border laid out again for an upright page. | © Paul |
 | `sun` | From *Saint Demetrios*, copper engraving, Mount Athos, mid-19th century, Museum of Byzantine Culture, Thessaloniki. [Record 635615](https://nationalarchive.culture.gr/exhibits/635615) | Scan: National Archive of Monuments, Hellenic Ministry of Culture, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Changed: cut out and traced to solid ink. |
 | `moon` | From *The Crucifixion and the Resurrection*, copper engraving. [Record 635648](https://nationalarchive.culture.gr/exhibits/635648) | As above |
 | `nativity` | *The Nativity of Christ*, one of the "Trinity tablets", small two-sided icons from the Trinity Lavra of St. Sergius. Second quarter of the 15th century, painter unknown. Sergiev Posad State History and Art Museum-Reserve. [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Troitskiye_tabletki_-_Nativity_of_Jesus.jpg) | Public domain: "By unknown painter [Public domain], via Wikimedia Commons". Changed: cropped, turned to 16 grays, enlarged 1.76 times and lightly filtered. No face or line is redrawn. |
