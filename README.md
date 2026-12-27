@@ -95,7 +95,7 @@ npm test                                          # the facts, pages with far to
 - **It draws only when something changes.** Every change makes an e-ink screen flash.
 - **The weather is judged by the daytime.** Forecast services name a day after its worst hour, so drizzle at 3 a.m. would draw rain on a fine day.
 - **Great feasts and month saints are named by hand,** in `church.py`, because the source's names are too long for a heading. Change them there.
-- **Drawn lines keep their scale.** The sun, moon, angels, star and waves were drawn at different sizes. `screens.py` sizes each one so all their lines come out 3.4 px thick. Don't resize them one at a time.
+- **Drawn lines keep their scale.** The angels, star and waves were drawn at different sizes. `screens.py` sizes each one so all their lines come out 3.4 px thick. Don't resize them one at a time.
 - **Upright, like an icon.** The frame can hold a real icon one day, and the screen can show one.
 - **The fasts are marks, not words.** A kitchen has guests, and how a family fasts is its own business. Every page that comes up by itself shows a small mark at most, and the line under the date counts toward the feast instead of naming the fast. Only the detailed day, which someone has to open, says it in words and explains the marks.
 - **Things stay put.** The date, the week and the saints don't move from one day to the next. Only the events between them grow and shrink.
@@ -112,4 +112,4 @@ This repo is public. Real events, the calendar address, keys and the home's loca
 
 ## Credits
 
-The border, heaven, angels, sun and moon discs, star and waves are Paul's own drawings, © Paul; please ask before reusing them. Everything else is public domain or openly licensed: see [`art/SOURCES.md`](art/SOURCES.md) and the licences in `fonts/`.
+The border, heaven, angels, star and waves are Paul's own drawings, © Paul; please ask before reusing them. Everything else is public domain or openly licensed: see [`art/SOURCES.md`](art/SOURCES.md) and the licences in `fonts/`.
