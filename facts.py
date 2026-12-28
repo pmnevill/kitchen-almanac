@@ -34,6 +34,10 @@ class Facts:
     def knows(self, day):
         return day in self.days
 
+    def tomorrow(self):
+        """The same news, told as it will be tomorrow."""
+        return Facts(self.today + timedelta(days=1), self.days, self.forecast, self.events, {}, (self.latitude, self.longitude, self.zone), self.hidden)
+
     def _one_day(self, day):
         """A day in the strip of seven."""
         told = dict(day=DAY_NAMES[day.weekday()], n=day.day, fast=church.fast(self.days[day]) if day in self.days else 'none',

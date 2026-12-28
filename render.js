@@ -1,4 +1,5 @@
-// Turn build/*.html into pictures the panel can show: 1404 x 1872, 16 grays.
+// Turn build/*.html into pictures the panel can show: 1404 x 1872, 16 grays. A page that names another size with
+// data-size is for a pocket reader (see pocket.py) and becomes a .bmp in four grays.
 //     node render.js [folder of pages] [folder for pictures]      (default: build and docs/pages, the demonstration)
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -23,12 +24,29 @@ function png(gray) {
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
+// A 4-bit BMP. With only the reader's own four grays in its list of colors, the reader shows it exactly as drawn. `gray` has one byte (0-15) per pixel.
+function bmp(gray, width, height) {
+  const row = Math.ceil(width / 8) * 4, start = 14 + 40 + 16, file = Buffer.alloc(start + row * height);
+  file.write('BM', 'latin1'); file.writeUInt32LE(file.length, 2); file.writeUInt32LE(start, 10);
+  file.writeUInt32LE(40, 14); file.writeInt32LE(width, 18); file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26); file.writeUInt16LE(4, 28);                          // one plane, 4 bits a pixel
+  file.writeUInt32LE(row * height, 34); file.writeUInt32LE(4, 46);
+  for (let i = 0; i < 4; i++) file.fill(i * 85, 54 + i * 4, 57 + i * 4);          // black, dark gray, light gray, white
+  for (let y = 0; y < height; y++)                                               // the bottom row comes first
+    for (let x = 0; x < width; x++)
+      file[start + (height - 1 - y) * row + (x >> 1)] |= Math.round(gray[y * width + x] / 5) << (x & 1 ? 0 : 4);
+  return file;
+}
+
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
   const reader = await browser.newPage();
   for (const file of fs.readdirSync(build).filter(f => f.endsWith('.html')).sort()) {
+    const size = /<html[^>]* data-size="(\d+)x(\d+)"/.exec(fs.readFileSync(path.join(build, file), 'utf8'));
+    const [width, height] = size ? [+size[1], +size[2]] : [WIDTH, HEIGHT];
+    await page.setViewportSize({ width, height });
     const failed = [];
     const listen = r => failed.push(r.url());
     page.on('requestfailed', listen);
@@ -48,8 +66,8 @@ function png(gray) {
       for (let i = 0; i < data.length; i += 4) s += Math.round((data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114) / 17).toString(16);
       return s;
     }, shot);
-    const name = path.basename(file, '.html') + '.png';
-    fs.writeFileSync(path.join(out, name), png(Uint8Array.from(gray, c => parseInt(c, 16))));
+    const name = path.basename(file, '.html') + (size ? '.bmp' : '.png'), pixels = Uint8Array.from(gray, c => parseInt(c, 16));
+    fs.writeFileSync(path.join(out, name), size ? bmp(pixels, width, height) : png(pixels));
     console.log(name);
   }
   await browser.close();

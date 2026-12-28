@@ -27,6 +27,7 @@ Open `http://<that computer's address>:8480` on the iPad. The first page takes a
 | `ALMANAC_CHURCH` | `new` (the default), `old` (Julian) or `greek` |
 | `ALMANAC_UNITS` | `fahrenheit` (the default) or `celsius` |
 | `ALMANAC_MORNING`, `ALMANAC_NIGHT`, `ALMANAC_ICON` | When the day's page, Good night and the icon come up: `5:00`, `20:00` and `22:00` |
+| `ALMANAC_POCKET` | `yes` also draws a page for a pocket reader (below). Off unless asked for |
 
 - **To keep an event off the kitchen wall,** mark it Private in Google Calendar (under Visibility). Apple's Calendar has no such mark, so put it in a calendar the almanac isn't given.
 - **To see if all is well,** run `docker compose exec kitchen-almanac /opt/almanac/bin/python almanac.py health`, or watch the container's health in whatever you use for that. It turns unhealthy when the weather or a calendar has not been fetched for six hours, and says why. The page itself stays quiet about it.
@@ -34,6 +35,17 @@ Open `http://<that computer's address>:8480` on the iPad. The first page takes a
 - **Keep it at home.** The page has no password, so anyone on your network can read your week. Don't open the port to the internet.
 
 On the iPad: tap Share, then Add to Home Screen, to be rid of Safari's bars. To keep it lit, set Settings > Display & Brightness > Auto-Lock to Never.
+
+## In a pocket
+
+An [Xteink X3](https://www.xteink.com/products/xteink-x3) reader running [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) 2.0.0 or later can show the day's page while it sleeps. It keeps its books and needs no firmware of our own, only a [plugin](https://github.com/crosspoint-reader/crosspoint-reader/blob/master/docs/plugin-events.md) that is two small text files.
+
+1. Set `ALMANAC_POCKET=yes` and start the almanac again. `http://<that computer's address>:8480/pocket.bmp` should show the page.
+2. In `pocket-plugin/almanac/config.json`, put that computer's address, without `/pocket.bmp`. Use its number, such as `192.168.1.10`, not a name.
+3. Copy the `almanac` folder into a folder named `plugins` on the reader's card.
+4. On the reader, in Settings: turn on Plugins and save your Wi-Fi (Connectivity), and set Sleep Screen to Custom (Display).
+
+It fetches the page as it goes to sleep, and only then: nothing wakes it at midnight. So from `ALMANAC_NIGHT` on it is given tomorrow's page, which is right by morning. Left alone for longer than a day, or away from home, it goes on showing the last page it fetched, with that page's date. The fasts are marks here too, but plans are in plain words, so think before lending it.
 
 ## Try the demonstration
 
@@ -60,6 +72,7 @@ Swiping is only for this trial. The real one will have three buttons.
 2. `church.py`, `weather.py`, `family.py` and `sun.py` each read one kind of news and put it in the page's own words.
 3. `facts.py` gathers those into what each screen needs. `sample.py` holds the same shapes, made up, for the demonstration.
 4. `screens.py` lays them out as web pages, using `screens.css` for every size and gap, `art/` for the pictures and `fonts/` for the type. `fit.js` shrinks names and plans that are too long.
+   `pocket.py` and `pocket.css` do the same for the pocket page, from the same facts.
 5. `render.js` photographs those pages in a browser and saves each as a 1404 × 1872 picture in 16 grays, which is what the panel shows.
 6. `docs/index.html` is the iPad page, for the live almanac and the demonstration alike. GitHub Pages serves `docs/` from the `main` branch. `docs/pages/` and `docs/now.json` are made by `npm run build`; don't edit them by hand.
 
@@ -67,6 +80,7 @@ Swiping is only for this trial. The real one will have three buttons.
 |---|---|
 | `/` | The iPad page |
 | `/screen.png` | The picture that is up now. This is all an e-ink display needs; it answers 304 when nothing has changed |
+| `/pocket.bmp` | The pocket page, 528 × 792 in four grays; 503 when there is nothing true to show |
 | `/now.json` | Which page is up, all the others, and when it stops being true |
 | `/health` | 200, or 503 with the reasons |
 

@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import church
 import facts
 import family
+import pocket
 import screens
 import weather
 
@@ -65,6 +66,9 @@ class Settings:
         self.morning, self.night, self.icon = (self._hour(env, *x) for x in (('ALMANAC_MORNING', '5:00'), ('ALMANAC_NIGHT', '20:00'), ('ALMANAC_ICON', '22:00')))
         if not self.morning < self.night <= self.icon:
             raise SystemExit('almanac: the hours must run ALMANAC_MORNING, ALMANAC_NIGHT, ALMANAC_ICON through one day, before midnight')
+        self.pocket = env.get('ALMANAC_POCKET', '').strip().lower() or 'no'
+        if self.pocket not in ('yes', 'no'):
+            raise SystemExit('almanac: ALMANAC_POCKET must be yes or no')
         self.data = Path(env.get('ALMANAC_DATA') or HERE / 'data')
         self.port = int(env.get('ALMANAC_PORT') or 8480)
 
@@ -160,6 +164,7 @@ class Almanac:
         self.pictures = settings.data / 'pages'
         self.pictures.mkdir(parents=True, exist_ok=True)
         self.drawn, self.now, self.render_problem, self.last_turn = {}, None, None, clock()
+        self.pocket_until, self.pocket_problem = 0, None
         self._read_events = None
         self.gatherer, self.gather_problem, self.last_gathered = None, None, clock()
 
@@ -302,12 +307,29 @@ class Almanac:
         self.now = dict(page=page, good_until=int(good_until.timestamp() * 1000),
                         pages={name: dict(alt=aloud, src=f'pages/{name}.png?{marks[name]}') for name, (aloud, _) in told.items()})
 
+    def draw_pocket(self):
+        """The page for a pocket reader. It fetches only when it is put to sleep, and shows what it got until the next
+        time, so from ALMANAC_NIGHT on it is given tomorrow's page: right through the night, and in the morning."""
+        known = self.known()
+        if self.moment().time() >= self.settings.night:
+            known = known.tomorrow()
+        if not known.knows(known.today):
+            self.pocket_until = 0                   # nothing true to send
+            return
+        body = pocket.page(known.home())
+        mark = hashlib.sha256(body.encode()).hexdigest()[:16]
+        if self.drawn.get('pocket') != mark or not self.path('pocket').exists():
+            self.photograph({'pocket': body})
+            self.drawn['pocket'] = mark
+            log('drew pocket')
+        self.pocket_until = datetime.combine(known.today + timedelta(days=1), datetime.min.time(), self.settings.zone).timestamp()
+
     def up(self):
         """The page to show this minute. If the pages can't be drawn any more, yesterday's must not stay up."""
         return 'offline' if self.clock() * 1000 > self.now['good_until'] and 'offline' in self.now['pages'] else self.now['page']
 
     def path(self, name):
-        return self.pictures / f'{name}.png'
+        return self.pictures / (f'{name}.bmp' if name == 'pocket' else f'{name}.png')
 
     def photograph(self, bodies):
         work = self.settings.data / 'work'
@@ -321,7 +343,7 @@ class Almanac:
         for line in done.stderr.splitlines():
             log(line)
         for name in bodies:
-            (work / 'png' / f'{name}.png').replace(self.path(name))
+            (work / 'png' / self.path(name).name).replace(self.path(name))
         shutil.rmtree(work)
 
     # ---- the round
@@ -339,6 +361,14 @@ class Almanac:
             if not self.render_problem:
                 log(f'could not draw the pages: {type(problem).__name__}: {problem}')
             self.render_problem = type(problem).__name__
+        if self.settings.pocket == 'yes':
+            try:                                    # by itself, so that nothing wrong here can touch the kitchen's pages
+                self.draw_pocket()
+                self.pocket_problem = None
+            except Exception as problem:
+                if not self.pocket_problem:
+                    log(f'could not draw the pocket page: {type(problem).__name__}: {problem}')
+                self.pocket_problem = type(problem).__name__
         self.last_turn = self.clock()
 
     def gather_safely(self):
@@ -363,6 +393,8 @@ class Almanac:
             found.append(f'church calendar: this month or the next is missing ({self.shelf.failing.get(self.month_name(*month_of(today, ahead.index(None))), "waiting")})')
         if self.render_problem:
             found.append(f'drawing the pages fails ({self.render_problem})')
+        if self.pocket_problem:
+            found.append(f'drawing the pocket page fails ({self.pocket_problem})')
         if self.gather_problem:
             found.append(f'gathering the news fails ({self.gather_problem})')
         if self.clock() - min(self.last_turn, self.last_gathered) > 15 * MINUTE:
@@ -376,6 +408,7 @@ def handler(almanac):
         """/            the page for an iPad or any browser
            /now.json    which picture is up, all the others, and when it stops being true
            /screen.png  the picture that is up: all an e-ink display needs to fetch
+           /pocket.bmp  the page for a pocket reader, if ALMANAC_POCKET is yes
            /health      200 if all is well, 503 with the reasons if not"""
 
         def do_GET(self):
@@ -389,6 +422,10 @@ def handler(almanac):
                 return self.send(200, 'image/png', (HERE / 'docs/icon.png').read_bytes())
             if path == '/now.json' and now:
                 return self.send(200, 'application/json', json.dumps(now).encode())
+            if path == '/pocket.bmp' and almanac.settings.pocket == 'yes':
+                if almanac.clock() < almanac.pocket_until:
+                    return self.send(200, 'image/bmp', almanac.path('pocket').read_bytes())
+                return self.send(503, 'text/plain', b'not ready yet\n')           # the reader then keeps the picture it has
             name = almanac.up() if path == '/screen.png' and now else (re.fullmatch(r'/pages/([a-z-]+)\.png', path) or [None, None])[1]
             if now and name in now['pages']:
                 return self.send(200, 'image/png', almanac.path(name).read_bytes())

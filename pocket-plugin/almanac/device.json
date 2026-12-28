@@ -1,0 +1,10 @@
+{
+  "title": "Kitchen almanac",
+  "description": "Shows today's almanac page while the reader sleeps",
+  "config": { "file": "config.json" },
+  "events": {
+    "sleep.enter": {
+      "download": { "url": "{cfg.server}/pocket.bmp", "dest": "/sleep.bmp" }
+    }
+  }
+}

@@ -12,6 +12,8 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 import church  # noqa: E402
 import facts  # noqa: E402
 import family  # noqa: E402
+import pocket  # noqa: E402
+import sample  # noqa: E402
 import screens  # noqa: E402
 import weather  # noqa: E402
 from test_almanac import JANUARY, PLANS, ZONE, forecast, ics, month  # noqa: E402
@@ -27,7 +29,7 @@ def told(day, plans, days=DAYS, sky=None, stories=()):
     events = family.read([plans], date(2021, 12, 25), date(2022, 2, 20), ZONE)
     f = facts.Facts(day, days, weather.read(sky or forecast(day)), events, {day: stories}, (39.5, -98.35, ZONE))
     first = facts.days_from(day, 1, -7)[0], facts.days_from(day, 1, 7)[0]
-    return screens.pages(f.home(), f.detail(), f.week(first[0]), f.week(first[1]), f.month(), f.night(), f.offline(day))
+    return {'pocket': ('', pocket.page(f.home()))} | screens.pages(f.home(), f.detail(), f.week(first[0]), f.week(first[1]), f.month(), f.night(), f.offline(day))
 
 
 def main():
@@ -36,7 +38,8 @@ def main():
     html.mkdir(parents=True, exist_ok=True)
     wanted = {}
     for name, day in (('eve', date(2022, 1, 5)), ('theophany', date(2022, 1, 6)), ('sunday', date(2022, 1, 9))):
-        wanted[name] = told(day, PLANS)['today'][1]
+        pages = told(day, PLANS)
+        wanted[name], wanted[f'{name}-pocket'] = pages['today'][1], pages['pocket'][1]
     full = {**DAYS}
     for n in range(12, 27):
         full[date(2022, 1, n)] = dict(DAYS[date(2022, 1, n)], saints=[LONG, LONG + ' too', 'Saint Two', LONG], feasts=None, summary_title='', fast_abstentions=['meat'])
@@ -47,7 +50,8 @@ def main():
     today = [(12, h, f'Errand number {h} in town') for h in range(9, 14)]
     later = ics(*[f'SUMMARY:{name}|DTSTART;TZID=America/Chicago:202201{day:02}T{hour:02}0000' for day, hour, name in today + [(13, 9, 'Dentist'), (14, 9, 'Library'), (15, 9, 'Bake sale')]],
                 *[f'SUMMARY:{name}|DTSTART;TZID=America/Chicago:202201{day}T180000' for day, name in ((18, 'Pack coats, boots, gloves, hats'), (20, 'Supper'))])
-    wanted |= {f'three-{name}': body for name, (_, body) in told(date(2022, 1, 12), later).items() if name in ('today', 'month')}
+    wanted |= {f'three-{name}': body for name, (_, body) in told(date(2022, 1, 12), later).items() if name in ('today', 'month', 'pocket')}
+    wanted['no-weather-pocket'] = pocket.page(sample.NO_WEATHER)
     for name, body in wanted.items():
         (html / f'{name}.html').write_text(body)
     done = subprocess.run(['node', str(Path(__file__).parent.parent / 'render.js'), str(html), str(out)], capture_output=True, text=True)

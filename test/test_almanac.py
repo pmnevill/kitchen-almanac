@@ -378,6 +378,40 @@ class Running(unittest.TestCase):
         self.assertNotIn('secret-word', told)
         self.assertTrue(any(a.startswith('https://plans.example/secret-word') for a in self.asked))
 
+    def pocket(self):
+        self.settings.pocket = 'yes'
+        self.almanac.round()
+        return self.bodies.get('pocket', '')
+
+    def test_the_pocket_page_is_only_drawn_when_asked_for(self):
+        self.almanac.round()
+        self.assertNotIn('pocket', self.bodies)
+        self.assertIn('January 5', self.pocket().replace('<span class="figures">', '').replace('</span>', ''))
+        self.assertNotIn('pocket', self.almanac.now['pages'])
+        self.assertNotRegex(re.sub('<[^>]+>', ' ', self.bodies['pocket']), r'(?i)strict|\bfast')
+
+    def test_the_pocket_is_given_tomorrow_in_the_evening(self):
+        self.assertIn('ednesday', self.pocket())
+        self.later(hours=11)                                                        # 20:00
+        self.assertIn('hursday', self.bodies['pocket'])
+        self.assertEqual(datetime.fromtimestamp(self.almanac.pocket_until, ZONE), datetime(2022, 1, 7, tzinfo=ZONE))
+        drawn = len(self.photographs)
+        self.later(hours=5)                                                         # past midnight it is the same day's page
+        self.assertNotIn(['pocket'], self.photographs[drawn:])
+
+    def test_the_pocket_is_given_nothing_rather_than_something_old(self):
+        self.down = {'church'}
+        self.pocket()
+        self.assertNotIn('pocket', self.bodies)
+        self.assertEqual(self.almanac.pocket_until, 0)
+
+    def test_a_fault_in_the_pocket_page_leaves_the_kitchen_alone(self):
+        self.almanac.draw_pocket = lambda: 1 / 0
+        self.pocket()
+        self.assertEqual(self.almanac.now['page'], 'today')
+        self.assertIsNone(self.almanac.render_problem)
+        self.assertEqual(self.almanac.worries(), ['drawing the pocket page fails (ZeroDivisionError)'])
+
     def test_failed_drawing_keeps_the_last_page(self):
         self.almanac.round()
         before = self.almanac.now
@@ -414,6 +448,13 @@ class Running(unittest.TestCase):
         news = json.loads(get('/now.json')[1])
         self.assertEqual(get('/' + news['pages']['month']['src'])[1], b'picture of month')
         self.assertIn(b'Kitchen almanac', get('/')[1])
+        self.assertEqual(get('/pocket.bmp')[0], 404)                                # not asked for in the settings
+        self.pocket()
+        status, picture, headers = get('/pocket.bmp')
+        self.assertEqual((status, picture, headers['Content-Type']), (200, b'picture of pocket', 'image/bmp'))
+        self.time += timedelta(days=1)
+        self.assertEqual(get('/pocket.bmp')[0], 503)                                # the reader keeps what it has
+        self.time -= timedelta(days=1)
         for path in ('/pages/../almanac.py', '/pages/nothing.png', '/.env', '/news/weather.json'):
             self.assertEqual(get(path)[0], 404, path)
 
@@ -425,7 +466,7 @@ class Setting(unittest.TestCase):
         self.assertEqual(almanac.Settings(self.good).calendars, [])
 
     def test_mistakes_are_explained(self):
-        for wrong in ({'TZ': ''}, {'TZ': 'America/Chicgo'}, {'ALMANAC_LATITUDE': '395'}, {'ALMANAC_LATITUDE': 'north'}, {'ALMANAC_CHURCH': 'ancient'}, {'ALMANAC_NIGHT': '8pm'}, {'ALMANAC_ICON': '19:00'}, {'ALMANAC_CALENDARS': 'my-secret'}):
+        for wrong in ({'TZ': ''}, {'TZ': 'America/Chicgo'}, {'ALMANAC_LATITUDE': '395'}, {'ALMANAC_LATITUDE': 'north'}, {'ALMANAC_CHURCH': 'ancient'}, {'ALMANAC_NIGHT': '8pm'}, {'ALMANAC_ICON': '19:00'}, {'ALMANAC_POCKET': 'maybe'}, {'ALMANAC_CALENDARS': 'my-secret'}):
             with self.subTest(wrong), self.assertRaises(SystemExit) as told:
                 almanac.Settings(self.good | wrong)
             self.assertNotIn('my-secret', str(told.exception))
